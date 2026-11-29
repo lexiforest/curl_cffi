@@ -24,6 +24,57 @@ Target
 
 All the clients run with session/client enabled.
 
+HTTP response streaming
+------
+
+`stream.py` compares the old unbounded queue implementation, the original
+one-chunk streaming PR, and the working tree with configurable chunk limits:
+
+```sh
+uv run --no-sync python benchmark/stream.py \
+    --baseline-ref b1e4579 --reference-ref 1136731 \
+    --size-mib 64 --repeats 5 --buffers 1 4 16 64 128 \
+    --output /tmp/stream-benchmark.json
+```
+
+Install the project's test dependencies and build its CFFI extension first.
+The selected commits must exist locally. Historical Python sources are exported
+to temporary directories and use the same compiled extension and libcurl as the
+working tree; this isolates Python implementation changes and requires compatible
+native bindings. If the extension only exposes the new multi-option shim, the
+benchmark backports that call to historical snapshots and records
+`multi_setopt_shim_backported` in the JSON results. No checkout changes are made.
+
+The unittest mock server runs in a separate process and serves a deterministic
+body from memory over loopback HTTP/1.1 without compression. Each client case runs
+in a fresh process, verifies the body's SHA-256 during an excluded warmup, then
+times full downloads including request setup and stream cleanup. Timed iterations
+check byte counts but do not hash or accumulate the body. The report includes
+median MiB/s, client CPU time, individual samples, source commits, and native
+library version. Working-tree results include uncommitted changes.
+
+These are single-stream, fast-consumer measurements, not HTTP/2 or HTTP/3
+multiplexing, slow-consumer memory, or WAN benchmarks. Repeat on the target
+platform before drawing broader performance conclusions.
+
+Measured on macOS arm64, Python 3.10.20, with local libcurl 8.23.0-IMPERSONATE
+(2026-11-29). Each result is the median of seven 256 MiB downloads after warmup:
+
+| Implementation / buffer limit | Sync MiB/s | Async MiB/s |
+| --- | ---: | ---: |
+| Old queues (`b1e4579`) | 1,270 | 3,135 |
+| Original one-chunk PR (`1136731`) | 2,298 | 484 |
+| Configurable buffer: 1 chunk | 2,246 | 485 |
+| 16 chunks | 4,168 | 2,110 |
+| 32 chunks | 4,180 | 3,185 |
+| 64 chunks (default) | 4,030 | 3,615 |
+| 128 chunks | 4,110 | 3,627 |
+
+64 chunks reaches approximately the same async throughput as 128 with half the
+pending-chunk capacity. Sync performance changes little beyond 16 chunks. This
+motivates the default of 64; callers can select 1 for minimal Python read-ahead.
+These limits do not bound libcurl's internal buffers or operating-system buffers.
+
 WebSocket
 ------
 

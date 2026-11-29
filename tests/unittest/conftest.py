@@ -96,6 +96,8 @@ async def app(scope, receive, send):
         await stream(scope, receive, send)
     elif scope["path"].startswith("/large"):
         await large(scope, receive, send)
+    elif scope["path"].startswith("/download"):
+        await download(scope, receive, send)
     elif scope["path"].startswith("/empty_body"):
         await empty_body(scope, receive, send)
     elif scope["path"].startswith("/echo_body"):
@@ -142,6 +144,8 @@ async def app(scope, receive, send):
         await hello_world_windows1251(scope, receive, send)
     elif scope["path"].startswith("/unique_cookie"):
         await set_cookies_unique(scope, receive, send)
+    elif scope["path"].startswith("/hang_after_chunk"):
+        await hang_after_chunk(scope, receive, send)
     elif scope["path"].startswith("http://"):
         await http_proxy(scope, receive, send)
     elif scope["method"] == "CONNECT":
@@ -314,6 +318,45 @@ async def stream(scope, receive, send):
             "more_body": False,
         }
     )
+
+
+async def hang_after_chunk(scope, receive, send):
+    status = int(parse_qs(scope["query_string"].decode()).get("status", [200])[0])
+    await send(
+        {
+            "type": "http.response.start",
+            "status": status,
+            "headers": [[b"content-type", b"text/plain"]],
+        }
+    )
+    await send({"type": "http.response.body", "body": b"first", "more_body": True})
+    # Keep the response open until the client goes away.
+    while (await receive())["type"] != "http.disconnect":
+        pass
+
+
+DOWNLOAD_CHUNK = bytes(range(256)) * 256
+
+
+async def download(scope, receive, send):
+    """Deterministic body for streaming integrity tests and local benchmarks."""
+    size = int(parse_qs(scope["query_string"].decode()).get("size", [20 * 1024**2])[0])
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 200,
+            "headers": [[b"content-length", str(size).encode()]],
+        }
+    )
+    remaining = size
+    while remaining:
+        chunk = DOWNLOAD_CHUNK[:remaining]
+        remaining -= len(chunk)
+        await send(
+            {"type": "http.response.body", "body": chunk, "more_body": bool(remaining)}
+        )
+    if not size:
+        await send({"type": "http.response.body", "body": b""})
 
 
 async def large(scope, receive, send):
