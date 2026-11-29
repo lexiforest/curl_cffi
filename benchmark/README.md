@@ -41,7 +41,9 @@ Install the project's test dependencies and build its CFFI extension first.
 The selected commits must exist locally. Historical Python sources are exported
 to temporary directories and use the same compiled extension and libcurl as the
 working tree; this isolates Python implementation changes and requires compatible
-native bindings. No checkout changes are made.
+native bindings. If the extension only exposes the new multi-option shim, the
+benchmark backports that call to historical snapshots and records
+`multi_setopt_shim_backported` in the JSON results. No checkout changes are made.
 
 The unittest mock server runs in a separate process and serves a deterministic
 body from memory over loopback HTTP/1.1 without compression. Each client case runs

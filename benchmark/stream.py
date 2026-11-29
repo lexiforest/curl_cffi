@@ -117,12 +117,25 @@ def snapshot(ref, destination):
         files.extractall(destination)
     from curl_cffi import _wrapper
 
+    # Main replaced the direct binding with a shim. Backport that call in old
+    # snapshots so both versions can use the same compiled extension.
+    aio_path = destination / "curl_cffi" / "aio.py"
+    aio_source = aio_path.read_text()
+    backported = (
+        not hasattr(_wrapper.lib, "curl_multi_setopt")
+        and hasattr(_wrapper.lib, "_curl_multi_setopt")
+        and "lib.curl_multi_setopt(" in aio_source
+    )
+    if backported:
+        aio_path.write_text(
+            aio_source.replace("lib.curl_multi_setopt(", "lib._curl_multi_setopt(")
+        )
     extension = Path(_wrapper.__file__)
     shutil.copy2(extension, destination / "curl_cffi" / extension.name)
     for pattern in ("*.dll", "*.dylib", "lib*.so*"):
         for library in extension.parent.glob(pattern):
             shutil.copy2(library, destination / "curl_cffi" / library.name)
-    return commit
+    return commit, backported
 
 
 @contextmanager
@@ -217,15 +230,15 @@ def main():
         ]:
             if ref:
                 directory = Path(temp) / label
-                commit = snapshot(ref, directory)
-                cases.append((label, directory, "original", commit))
+                commit, backported = snapshot(ref, directory)
+                cases.append((label, directory, "original", commit, backported))
         head = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
-        cases.extend((f"buffer-{n}", ROOT, str(n), head) for n in args.buffers)
+        cases.extend((f"buffer-{n}", ROOT, str(n), head, False) for n in args.buffers)
         with mock_server(env) as url:
             for mode in ("sync", "async"):
-                for label, source, chunks, commit in cases:
+                for label, source, chunks, commit, backported in cases:
                     completed = subprocess.run(
                         [
                             sys.executable,
@@ -254,7 +267,10 @@ def main():
                         )
                     result = json.loads(completed.stdout)
                     result.update(
-                        label=label, commit=commit, working_tree=source == ROOT
+                        label=label,
+                        commit=commit,
+                        working_tree=source == ROOT,
+                        multi_setopt_shim_backported=backported,
                     )
                     results.append(result)
                     print(
