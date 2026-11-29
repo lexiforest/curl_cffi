@@ -394,15 +394,23 @@ Streaming response
 curl_cffi supports the ``stream=True`` option, and a ``stream`` method, with
 iterative-style content streaming.
 
-The body is read from the network as you iterate over it: libcurl pauses the
-transfer while you hold a chunk, so only about one chunk is buffered in memory, and
-a slow reader slows the download down instead of filling your memory.
+The body is read as you iterate over it. ``stream_buffer_chunks`` limits the
+number of pending response chunks in Python (default: 64). When the buffer is
+full, libcurl pauses receiving; draining the buffer resumes it. Larger limits
+reduce pause/resume overhead, while ``stream_buffer_chunks=1`` minimizes Python
+read-ahead. Chunk sizes are determined by libcurl, so this is not a byte limit
+and does not change the chunk sizes yielded by the iterator.
+
+This limit excludes buffering inside libcurl and the operating system. In
+particular, paused multiplexed transfers and automatic decompression can require
+additional memory. See `libcurl's pause documentation
+<https://curl.se/libcurl/c/curl_easy_pause.html>`_.
 
 .. code-block:: python
 
-    r = curl_cffi.get(
-
-    >>> r = curl_cffi.get("https://httpbin.org/stream/20", stream=True)
+    >>> r = curl_cffi.get(
+    ...     "https://httpbin.org/stream/20", stream=True, stream_buffer_chunks=64
+    ... )
     >>> for chunk in r.iter_content():
     ...     print("CHUNK", chunk)
     ...

@@ -134,6 +134,8 @@ def request(
         dns: DNS server IP address or list of addresses. Requires c-ares.
         cert: a tuple of (cert, key) filenames for client cert.
         stream: streaming the response, default False.
+        stream_buffer_chunks: maximum number of pending response chunks in Python
+            when streaming. Must be a positive integer. Defaults to 64.
         max_recv_speed: maximum receive speed, bytes per second.
         multipart: upload files using the multipart format, see examples for details.
         discard_cookies: discard cookies from server. Default to False.

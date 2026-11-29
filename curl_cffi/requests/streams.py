@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections import deque
 from collections.abc import AsyncIterable, Awaitable, Callable, Iterable, Iterator
 from contextlib import suppress
 from io import SEEK_END, SEEK_SET, BytesIO
@@ -38,6 +39,7 @@ _BODY_NOT_REWINDABLE = object()
 
 # Upper bound for one blocking wait, so signals like Ctrl-C are handled promptly.
 _POLL_INTERVAL_MS = 100
+DEFAULT_STREAM_BUFFER_CHUNKS = 64
 
 
 @final
@@ -52,12 +54,16 @@ class _StreamBody:
     """
 
     def __init__(
-        self, curl: Curl, run_blocking: Callable[[Callable[[], int]], int]
+        self,
+        curl: Curl,
+        run_blocking: Callable[[Callable[[], int]], int],
+        max_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
     ) -> None:
         self.curl = curl
         self._run_blocking = run_blocking
         self._multi: Any = None
-        self._chunk: bytes | None = None
+        self._chunks: deque[bytes] = deque()
+        self._max_chunks = max_chunks
         self._paused = False
         self._done = False
         self._closed = False
@@ -69,11 +75,11 @@ class _StreamBody:
         self._polling = False
 
     def write(self, chunk: bytes) -> int:
-        """``CURLOPT_WRITEFUNCTION``: hold one chunk, pause until it's read."""
-        if self._chunk is not None:
+        """Buffer chunks until the limit, then let libcurl retain pending data."""
+        if len(self._chunks) >= self._max_chunks:
             self._paused = True
             return CURL_WRITEFUNC_PAUSE
-        self._chunk = chunk
+        self._chunks.append(chunk)
         return len(chunk)
 
     def start(self, to_error: Callable[[CurlError], BaseException]) -> None:
@@ -88,7 +94,7 @@ class _StreamBody:
             lib.curl_multi_add_handle(self._multi, self.curl._curl), "add_handle"
         )
         self._fill()
-        if self._chunk is None and self._error is not None:
+        if not self._chunks and self._error is not None:
             raise self._error
 
     def read(self) -> bytes | None:
@@ -97,7 +103,9 @@ class _StreamBody:
         with self._lock:
             if self._closed:
                 return None
-            if self._chunk is None and not self._done and self._paused:
+            if self._chunks:
+                return self._chunks.popleft()
+            if not self._done and self._paused:
                 self._paused = False
                 # libcurl may hand over buffered data before this returns.
                 self.curl.pause(CURLPAUSE_CONT)
@@ -105,9 +113,8 @@ class _StreamBody:
         with self._lock:
             if self._closed:
                 return None
-            chunk, self._chunk = self._chunk, None
-        if chunk is not None:
-            return chunk
+            if self._chunks:
+                return self._chunks.popleft()
         if self._error is not None:
             raise self._error
         return None
@@ -133,11 +140,11 @@ class _StreamBody:
 
         while True:
             with self._lock:
-                if self._closed or self._chunk is not None or self._done:
+                if self._closed or self._chunks or self._done:
                     break
                 check_multi_error(lib.curl_multi_perform(multi, running), "perform")
                 self._collect()
-                if self._chunk is not None or self._done:
+                if self._chunks or self._done:
                     break
                 self._polling = True
             check_multi_error(self._run_blocking(poll), "poll")
@@ -168,6 +175,7 @@ class _StreamBody:
             if self._closed:
                 return
             self._closed = True
+            self._chunks.clear()
             if self._polling:
                 # The poller frees the handles once it returns.
                 lib.curl_multi_wakeup(self._multi)
@@ -187,14 +195,20 @@ class _StreamBody:
 class _AsyncStreamBody:
     """Body of an async streaming response.
 
-    The transfer runs on the session's ``AsyncCurl`` and pauses as soon as one
-    chunk is waiting to be read, so at most one chunk is buffered ahead.
+    The transfer runs on the session's ``AsyncCurl`` and pauses when the chunk
+    buffer is full. Draining the buffer resumes the transfer in batches.
     """
 
-    def __init__(self, curl: Curl, acurl: AsyncCurl) -> None:
+    def __init__(
+        self,
+        curl: Curl,
+        acurl: AsyncCurl,
+        max_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
+    ) -> None:
         self.curl = curl
         self._acurl = acurl
-        self._chunk: bytes | None = None
+        self._chunks: deque[bytes] = deque()
+        self._max_chunks = max_chunks
         self._paused = False
         self._done = False
         self._closed = False
@@ -204,11 +218,11 @@ class _AsyncStreamBody:
         self._task: asyncio.Task[None] | None = None
 
     def write(self, chunk: bytes) -> int:
-        """``CURLOPT_WRITEFUNCTION``: hold one chunk, pause until it's read."""
-        if self._chunk is not None:
+        """Buffer chunks until the limit, then let libcurl retain pending data."""
+        if len(self._chunks) >= self._max_chunks:
             self._paused = True
             return CURL_WRITEFUNC_PAUSE
-        self._chunk = chunk
+        self._chunks.append(chunk)
         self._wake()
         return len(chunk)
 
@@ -235,7 +249,7 @@ class _AsyncStreamBody:
         )
         try:
             await self._wait()
-            if self._chunk is None and self._error is not None:
+            if not self._chunks and self._error is not None:
                 raise self._error
         finally:
             started.set_result(None)
@@ -267,7 +281,7 @@ class _AsyncStreamBody:
             waiter.set_result(None)
 
     async def _wait(self) -> None:
-        while self._chunk is None and not (self._done or self._closed):
+        while not self._chunks and not (self._done or self._closed):
             self._waiter = asyncio.get_running_loop().create_future()
             try:
                 await self._waiter
@@ -280,15 +294,18 @@ class _AsyncStreamBody:
         await self._wait()
         if self._closed:
             return None
-        chunk = self._chunk
-        if chunk is None:
+        if not self._chunks:
             if self._error is not None:
                 raise self._error
             return None
-        self._chunk = None
+        chunk = self._chunks.popleft()
         # The handle can't be unpaused once it left the multi, e.g. when the
         # session was closed.
-        if self._paused and not cast(asyncio.Future, self._future).done():
+        if (
+            not self._chunks
+            and self._paused
+            and not cast(asyncio.Future, self._future).done()
+        ):
             self._paused = False
             # libcurl may hand over buffered data before this returns.
             self.curl.pause(CURLPAUSE_CONT)
@@ -298,6 +315,7 @@ class _AsyncStreamBody:
         """Abort the transfer if it's still running. Cleanup completes in the
         background, await ``aclose()`` to wait for it."""
         self._closed = True
+        self._chunks.clear()
         self._wake()
         future = self._future
         # Nothing to abort once the transfer is over or the session closed it, and

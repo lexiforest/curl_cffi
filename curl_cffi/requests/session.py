@@ -47,6 +47,7 @@ from .headers import Headers, HeaderTypes
 from .impersonate import BrowserTypeLiteral, ExtraFingerprints, ExtraFpDict
 from .models import Response
 from .streams import (
+    DEFAULT_STREAM_BUFFER_CHUNKS,
     RequestContent,
     RequestData,
     SyncRequestContent,
@@ -157,6 +158,7 @@ if TYPE_CHECKING:
         doh_url: Optional[str]
         cert: Optional[Union[str, tuple[str, str]]]
         max_recv_speed: int
+        stream_buffer_chunks: int
         multipart: Optional[CurlMime]
         discard_cookies: bool
 
@@ -906,13 +908,14 @@ class Session(BaseSession[R]):
         max_recv_speed: int = 0,
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
+        stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
     ) -> R:
         # clone a new curl instance for streaming response
         body: Optional[_StreamBody] = None
         if stream:
             c = self.curl.duphandle()
             _ = self.curl.reset()
-            body = _StreamBody(c, self._run_blocking)
+            body = _StreamBody(c, self._run_blocking, stream_buffer_chunks)
         else:
             c = self.curl
 
@@ -999,7 +1002,11 @@ class Session(BaseSession[R]):
             rsp.request = req
             rsp._set_stream(body)
             if self.raise_for_status:
-                rsp.raise_for_status()
+                try:
+                    rsp.raise_for_status()
+                except RequestException:
+                    rsp.close()
+                    raise
             return rsp
         else:
             try:
@@ -1065,10 +1072,17 @@ class Session(BaseSession[R]):
         max_recv_speed: int = 0,
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
+        stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
     ) -> R:
         """Send the request, see ``requests.request`` for details on parameters."""
 
         self._check_session_closed()
+        if stream and (
+            isinstance(stream_buffer_chunks, bool)
+            or not isinstance(stream_buffer_chunks, int)
+            or stream_buffer_chunks < 1
+        ):
+            raise ValueError("stream_buffer_chunks must be a positive integer")
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
@@ -1113,6 +1127,7 @@ class Session(BaseSession[R]):
                     cert=cert,
                     stream=stream,
                     max_recv_speed=max_recv_speed,
+                    stream_buffer_chunks=stream_buffer_chunks,
                     multipart=multipart,
                     discard_cookies=discard_cookies,
                 )
@@ -1685,6 +1700,7 @@ class AsyncSession(BaseSession[R]):
         max_recv_speed: int = 0,
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
+        stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
     ) -> R:
         curl = await self.pop_curl()
         async_reader: _AsyncIterableReader | None = None
@@ -1692,7 +1708,9 @@ class AsyncSession(BaseSession[R]):
         if isinstance(content, AsyncIterable):
             async_reader = _AsyncIterableReader(content, curl)
             request_content = cast(SyncRequestContent, async_reader)
-        body = _AsyncStreamBody(curl, self.acurl) if stream else None
+        body = (
+            _AsyncStreamBody(curl, self.acurl, stream_buffer_chunks) if stream else None
+        )
         try:
             req, buffer, header_buffer = set_curl_options(
                 curl=curl,
@@ -1774,7 +1792,11 @@ class AsyncSession(BaseSession[R]):
             rsp.request = req
             rsp._set_stream(body)
             if self.raise_for_status:
-                rsp.raise_for_status()
+                try:
+                    rsp.raise_for_status()
+                except RequestException:
+                    await rsp.aclose()
+                    raise
             return rsp
         else:
             try:
@@ -1841,10 +1863,17 @@ class AsyncSession(BaseSession[R]):
         max_recv_speed: int = 0,
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
+        stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
     ) -> R:
         """Send the request, see ``curl_cffi.requests.request`` for details on args."""
 
         self._check_session_closed()
+        if stream and (
+            isinstance(stream_buffer_chunks, bool)
+            or not isinstance(stream_buffer_chunks, int)
+            or stream_buffer_chunks < 1
+        ):
+            raise ValueError("stream_buffer_chunks must be a positive integer")
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
@@ -1889,6 +1918,7 @@ class AsyncSession(BaseSession[R]):
                     cert=cert,
                     stream=stream,
                     max_recv_speed=max_recv_speed,
+                    stream_buffer_chunks=stream_buffer_chunks,
                     multipart=multipart,
                     discard_cookies=discard_cookies,
                 )

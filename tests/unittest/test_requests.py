@@ -3,6 +3,7 @@ import json
 import pickle
 import time
 from io import BytesIO
+from hashlib import sha256
 from threading import Thread
 from uuid import uuid4
 
@@ -1211,14 +1212,62 @@ def test_stream_empty_body(server):
             assert r.status_code == 200
 
 
-def test_stream_reads_body_on_demand(server):
+@pytest.mark.parametrize("status", [404, 503])
+def test_stream_http_error_closes_response(server, status):
+    url = str(server.url.copy_with(path="/hang_after_chunk"))
+    with requests.Session(raise_for_status=True) as s:
+        with pytest.raises(HTTPError) as exc:
+            s.get(url, params={"status": status}, stream=True)
+        # Keep the exception alive: cleanup must not depend on its finalizer.
+        response = exc.value.response
+        try:
+            assert response.status_code == status
+            assert response._stream_closed
+            assert response.curl._curl is None
+        finally:
+            response.close()
+
+
+@pytest.mark.parametrize("buffer_chunks", [1, 16, 64])
+def test_stream_reads_body_on_demand(server, buffer_chunks):
     # The transfer must stay in progress, without downloading ahead of the reader.
     with requests.Session() as s:
         url = str(server.url.copy_with(path="/large"))
-        with s.stream("GET", url) as r:
+        with s.stream("GET", url, stream_buffer_chunks=buffer_chunks) as r:
             next(r.iter_content())
             time.sleep(0.5)
             assert 0 < r.curl.getinfo(CurlInfo.SIZE_DOWNLOAD_T) < 2 * 1024 * 1024
+
+
+@pytest.mark.parametrize("buffer_chunks", [1, 16, 128])
+def test_stream_buffer_preserves_body(server, buffer_chunks):
+    expected = bytes(range(256)) * 4096 + b"\x00\x01\x02"
+    url = str(server.url.copy_with(path="/download"))
+    digest = sha256()
+    size = 0
+    with (
+        requests.Session() as s,
+        s.stream(
+            "GET",
+            url,
+            params={"size": len(expected)},
+            stream_buffer_chunks=buffer_chunks,
+        ) as r,
+    ):
+        for chunk in r.iter_content():
+            assert len(r._stream._chunks) <= buffer_chunks
+            digest.update(chunk)
+            size += len(chunk)
+    assert size == len(expected)
+    assert digest.digest() == sha256(expected).digest()
+
+
+@pytest.mark.parametrize("buffer_chunks", [0, -1, 1.5, True, None])
+def test_stream_buffer_rejects_invalid_limit(server, buffer_chunks):
+    with requests.Session() as s:
+        with pytest.raises(ValueError, match="stream_buffer_chunks"):
+            s.get(str(server.url), stream=True, stream_buffer_chunks=buffer_chunks)
+        assert s.get(str(server.url)).status_code == 200
 
 
 def test_stream_close_from_another_thread(server):
