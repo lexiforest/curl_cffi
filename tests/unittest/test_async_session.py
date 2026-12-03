@@ -851,3 +851,27 @@ async def test_trust_env_false_ignores_env_proxy(server, monkeypatch):
     async with AsyncSession(trust_env=False) as s:
         r = await s.get(str(server.url))
         assert r.text == "Hello, world!"
+
+
+async def test_env_cacert_is_used_by_default(env_cacert, https_localhost_url):
+    async with AsyncSession() as s:
+        r = await s.get(https_localhost_url)
+        assert r.status_code == 200
+
+
+async def test_trust_env_false_ignores_env_cacert(env_cacert, https_localhost_url):
+    async with AsyncSession(trust_env=False) as s:
+        with pytest.raises(CertificateVerifyError):
+            await s.get(https_localhost_url)
+
+
+async def test_trust_env_false_keeps_async_curl_cacert(
+    ca_cert_pem_file, https_localhost_url
+):
+    acurl = AsyncCurl(cacert=ca_cert_pem_file)
+    try:
+        async with AsyncSession(async_curl=acurl, trust_env=False) as s:
+            r = await s.get(https_localhost_url)
+            assert r.status_code == 200
+    finally:
+        await acurl.close()

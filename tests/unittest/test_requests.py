@@ -1163,6 +1163,29 @@ def test_trust_env_false_ignores_env_no_proxy(server, monkeypatch):
     assert r.json() == {"Hello": "http_proxy!"}
 
 
+def test_env_cacert_is_used_by_default(env_cacert, https_localhost_url):
+    r = requests.Session().get(https_localhost_url)
+    assert r.status_code == 200
+
+
+def test_trust_env_false_ignores_env_cacert(env_cacert, https_localhost_url):
+    with pytest.raises(CertificateVerifyError):
+        requests.Session(trust_env=False).get(https_localhost_url)
+
+
+def test_trust_env_false_keeps_verify_cacert(env_cacert, https_localhost_url):
+    s = requests.Session(trust_env=False, verify=env_cacert)
+    r = s.get(https_localhost_url)
+    assert r.status_code == 200
+
+
+def test_trust_env_false_keeps_curl_cacert(ca_cert_pem_file, https_localhost_url):
+    curl = Curl(cacert=ca_cert_pem_file)
+    with requests.Session(curl=curl, trust_env=False) as s:
+        r = s.get(https_localhost_url)
+    assert r.status_code == 200
+
+
 # https://github.com/lexiforest/curl_cffi/issues/222
 def test_closed_session_throws_error():
     with requests.Session() as s:

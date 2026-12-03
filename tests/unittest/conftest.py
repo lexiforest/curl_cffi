@@ -669,6 +669,20 @@ def ca_cert_pem_file(cert_authority):
         yield tmp
 
 
+@pytest.fixture
+def env_cacert(ca_cert_pem_file, monkeypatch):
+    """Default CA bundle as if read from SSL_CERT_FILE on import."""
+    for module in ("curl_cffi.curl", "curl_cffi.aio", "curl_cffi.requests.utils"):
+        monkeypatch.setattr(f"{module}.DEFAULT_CACERT", ca_cert_pem_file)
+    return ca_cert_pem_file
+
+
+@pytest.fixture
+def https_localhost_url(https_server):
+    """URL matching the host of the test server certificate."""
+    return str(https_server.url.copy_with(host="localhost"))
+
+
 @pytest.fixture(scope="session")
 def localhost_cert(cert_authority):
     return cert_authority.issue_cert("localhost")

@@ -517,6 +517,20 @@ def test_default_cacert_falls_back_without_env():
         assert os.path.exists(result)
 
 
+def test_default_cacert_without_trust_env(tmp_path):
+    ca_file = tmp_path / "ca.pem"
+    ca_file.write_text("dummy")
+    env = {
+        "SSL_CERT_FILE": str(ca_file),
+        "CURL_CA_BUNDLE": str(ca_file),
+        "REQUESTS_CA_BUNDLE": str(ca_file),
+    }
+    with patch.dict(os.environ, env, clear=False):
+        result = _default_cacert(trust_env=False)
+        assert result != str(ca_file)
+        assert os.path.exists(result)
+
+
 def test_error_falls_back_to_the_code_text_when_the_buffer_is_empty():
     c = Curl()
 
