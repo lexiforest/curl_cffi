@@ -10,13 +10,19 @@ jobs:
   check-review-checklist:
     runs-on: ubuntu-latest
     steps:
-      - name: Check review confirmation
+      - name: Check required confirmations
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          if echo "$BODY" | grep -q '\[x\] I have manually reviewed the changes and fully understand the code\.'; then
-            echo "Checklist item confirmed."
-          else
-            echo "::error::You must check the box: 'I have manually reviewed the change and fully understand the code.'"
-            exit 1
-          fi
+          items=(
+            "I have manually reviewed the changes and fully understand the code."
+            "I have removed all AI propaganda, including but not limited to co-authoring, in the PR."
+          )
+          failed=0
+          for item in "${items[@]}"; do
+            if ! printf '%s\n' "$BODY" | tr -d '\r' | grep -Fx -e "- [x] $item" -e "- [X] $item" > /dev/null; then
+              echo "::error::You must check the box: '$item'"
+              failed=1
+            fi
+          done
+          exit "$failed"

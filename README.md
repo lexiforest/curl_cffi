@@ -351,6 +351,7 @@ When submitting an PR, please use a different branch other than `main` and check
 
 ### AI Policy
 
+- Any PR with AI tools listed as co-author will be closed immediately.
 - Using AI is neither encouraged nor discouraged, use it by your own choice.
 - The bottom line here is that every line of code should be **reviewed by human**, and should be [proven to work](https://simonwillison.net/2025/Dec/18/code-proven-to-work/).
 - It's not guaranteed that AI will come up with the cleanest solution, you are responsible to guide it to the right way you know.
