@@ -1,9 +1,11 @@
 import base64
 import json
 import pickle
+import socket
 import time
 from io import BytesIO
-from threading import Event, get_ident
+from hashlib import sha256
+from threading import Thread
 from uuid import uuid4
 
 import pytest
@@ -15,6 +17,7 @@ from curl_cffi.const import CurlECode, CurlInfo
 from curl_cffi.requests.errors import SessionClosed
 from curl_cffi.requests.exceptions import (
     CertificateVerifyError,
+    ConnectionError,
     HTTPError,
     TooManyRedirects,
     UnrewindableBodyError,
@@ -74,10 +77,6 @@ def test_response_pickle(server):
     assert restored.cookies["foo"] == "bar"
     assert restored.request.url == response.request.url
     assert restored.curl is None
-    assert restored.queue is None
-    assert restored.stream_task is None
-    assert restored.astream_task is None
-    assert restored.quit_now is None
 
 
 def test_callback(server):
@@ -1123,6 +1122,34 @@ def test_session_with_all_proxies(server, proxy_server):
 # body tells whether a request went through the proxy or straight to it.
 
 
+@pytest.mark.parametrize("prefix", [b"TTP/1.1", b"TP/1.1", b"INVALID"])
+def test_malformed_proxy_status_line_raises_curl_error(prefix):
+    # Some proxies answer CONNECT with a broken status line, e.g. missing the
+    # leading `H`. curl rejects it, and that error must not be hidden by a
+    # `ValueError` while parsing the headers.
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+
+    def bad_proxy():
+        conn, _ = listener.accept()
+        with conn:
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += conn.recv(1024)
+            conn.sendall(prefix + b" 200 Connection established\r\n\r\n")
+
+    thread = Thread(target=bad_proxy, daemon=True)
+    thread.start()
+    try:
+        with pytest.raises(ConnectionError, match=r"curl: \(8\) "):
+            requests.get(
+                "https://example.com/", proxy=f"http://127.0.0.1:{port}", timeout=5
+            )
+    finally:
+        thread.join(5)
+        listener.close()
+
+
 def test_env_proxy_is_used_by_default(server, monkeypatch):
     monkeypatch.setenv("http_proxy", str(server.url))
     r = requests.Session().get(str(server.url))
@@ -1219,6 +1246,81 @@ def test_stream_empty_body(server):
         url = str(server.url.copy_with(path="/empty_body"))
         with s.stream("GET", url) as r:
             assert r.status_code == 200
+
+
+@pytest.mark.parametrize("status", [404, 503])
+def test_stream_http_error_closes_response(server, status):
+    url = str(server.url.copy_with(path="/hang_after_chunk"))
+    with requests.Session(raise_for_status=True) as s:
+        with pytest.raises(HTTPError) as exc:
+            s.get(url, params={"status": status}, stream=True)
+        # Keep the exception alive: cleanup must not depend on its finalizer.
+        response = exc.value.response
+        try:
+            assert response.status_code == status
+            assert response._stream_closed
+            assert response.curl._curl is None
+        finally:
+            response.close()
+
+
+@pytest.mark.parametrize("buffer_chunks", [1, 16, 64])
+def test_stream_reads_body_on_demand(server, buffer_chunks):
+    # The transfer must stay in progress, without downloading ahead of the reader.
+    with requests.Session() as s:
+        url = str(server.url.copy_with(path="/large"))
+        with s.stream("GET", url, stream_buffer_chunks=buffer_chunks) as r:
+            next(r.iter_content())
+            time.sleep(0.5)
+            assert 0 < r.curl.getinfo(CurlInfo.SIZE_DOWNLOAD_T) < 2 * 1024 * 1024
+
+
+@pytest.mark.parametrize("buffer_chunks", [1, 16, 128])
+def test_stream_buffer_preserves_body(server, buffer_chunks):
+    expected = bytes(range(256)) * 4096 + b"\x00\x01\x02"
+    url = str(server.url.copy_with(path="/download"))
+    digest = sha256()
+    size = 0
+    with (
+        requests.Session() as s,
+        s.stream(
+            "GET",
+            url,
+            params={"size": len(expected)},
+            stream_buffer_chunks=buffer_chunks,
+        ) as r,
+    ):
+        for chunk in r.iter_content():
+            assert len(r._stream._chunks) <= buffer_chunks
+            digest.update(chunk)
+            size += len(chunk)
+    assert size == len(expected)
+    assert digest.digest() == sha256(expected).digest()
+
+
+@pytest.mark.parametrize("buffer_chunks", [0, -1, 1.5, True, None])
+def test_stream_buffer_rejects_invalid_limit(server, buffer_chunks):
+    with requests.Session() as s:
+        with pytest.raises(ValueError, match="stream_buffer_chunks"):
+            s.get(str(server.url), stream=True, stream_buffer_chunks=buffer_chunks)
+        assert s.get(str(server.url)).status_code == 200
+
+
+def test_stream_close_from_another_thread(server):
+    with requests.Session() as s:
+        url = str(server.url.copy_with(path="/hang_after_chunk"))
+        r = s.get(url, stream=True)
+        chunks: list[bytes] = []
+        reader = Thread(target=lambda: chunks.extend(r.iter_content()), daemon=True)
+        reader.start()
+        time.sleep(0.3)  # the reader is now blocked waiting for more data
+        closer = Thread(target=r.close, daemon=True)
+        closer.start()
+        closer.join(timeout=1)
+        reader.join(timeout=1)
+        assert not closer.is_alive()
+        assert not reader.is_alive()
+        assert chunks == [b"first"]
 
 
 # def test_stream_large_body(server):
@@ -1327,43 +1429,6 @@ def test_stream_options_persist(server):
         buffer.append(line)
     data = json.loads(b"".join(buffer))
     assert data["User-agent"][0] == "foo/1.0"
-
-
-@pytest.mark.parametrize("method", ["GET", "HEAD"])
-def test_stream_metadata_stays_in_transfer_thread(server, monkeypatch, method):
-    release_transfer = Event()
-    transfer_finished = Event()
-    transfer_thread = None
-    original_perform = Curl.perform
-    original_getinfo = Curl.getinfo
-
-    def perform(curl, *args, **kwargs):
-        nonlocal transfer_thread
-        transfer_thread = get_ident()
-        try:
-            original_perform(curl, *args, **kwargs)
-            # Keep the worker active until the caller receives the response.
-            if method == "GET":
-                assert release_transfer.wait(timeout=5)
-        finally:
-            transfer_finished.set()
-
-    def getinfo(curl, option):
-        assert get_ident() == transfer_thread
-        return original_getinfo(curl, option)
-
-    monkeypatch.setattr(Curl, "perform", perform)
-    monkeypatch.setattr(Curl, "getinfo", getinfo)
-    with requests.Session() as session:
-        try:
-            response = session.request(method, str(server.url), stream=True)
-            assert response.status_code == 200
-            assert response.url == str(server.url)
-            if method == "GET":
-                assert not transfer_finished.is_set()
-        finally:
-            release_transfer.set()
-        response.close()
 
 
 @pytest.mark.skip(reason="External url unstable")

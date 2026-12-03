@@ -88,6 +88,19 @@ CURLPIPE_HTTP1 = 1  # deprecated
 CURLPIPE_MULTIPLEX = 2
 
 
+def check_multi_error(errcode: int, *args: Any) -> None:
+    """Raise ``CurlError`` for a failed ``curl_multi_*`` call."""
+    if errcode == CurlECode.OK:
+        return
+    errmsg = ffi.string(lib.curl_multi_strerror(errcode)).decode()
+    action = " ".join([str(a) for a in args])
+    raise CurlError(
+        f"Failed in {action}, multi: ({errcode}) {errmsg}. "
+        "See https://curl.se/libcurl/c/libcurl-errors.html first for more "
+        "details. Please open an issue on GitHub to help debug this error.",
+    )
+
+
 """
 libcurl provides an event-based system for multiple handles with the following API:
 
@@ -328,27 +341,19 @@ class AsyncCurl:
             future.set_exception(exception)
 
     def _check_error(self, errcode: int, *args: Any):
-        if errcode == CurlECode.OK:
-            return
-        errmsg = ffi.string(lib.curl_multi_strerror(errcode)).decode()
-        action = " ".join([str(a) for a in args])
-        raise CurlError(
-            f"Failed in {action}, multi: ({errcode}) {errmsg}. "
-            "See https://curl.se/libcurl/c/libcurl-errors.html first for more "
-            "details. Please open an issue on GitHub to help debug this error.",
-        )
+        check_multi_error(errcode, *args)
 
     def setopt(self, option, value):
         """Wrapper around curl_multi_setopt."""
-        if option in (
-            CurlMOpt.PIPELINING,
-            CurlMOpt.MAXCONNECTS,
-            CurlMOpt.MAX_HOST_CONNECTIONS,
-            CurlMOpt.MAX_PIPELINE_LENGTH,
-            CurlMOpt.MAX_TOTAL_CONNECTIONS,
-            CurlMOpt.MAX_CONCURRENT_STREAMS,
-        ):
-            c_value = ffi.new("long*", value)
+        input_option = {
+            # this should be int in curl, but cffi requires pointer for void*
+            # it will be converted back in the glue c code.
+            0: "long*",
+            30000: "int64_t*",  # offset type
+        }
+        value_type = input_option.get((option // 10000) * 10000)
+        if value_type:  # noqa: SIM108
+            c_value = ffi.new(value_type, value)
         else:
             c_value = value
-        return lib.curl_multi_setopt(self._curlm, option, c_value)
+        return lib._curl_multi_setopt(self._curlm, option, c_value)
