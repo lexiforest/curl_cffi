@@ -1,4 +1,9 @@
 // easy interfaces
+struct curl_blob {
+   void *data;
+   size_t len;
+   unsigned int flags;
+};
 void *curl_easy_init();
 int _curl_easy_setopt(void *curl, int option, void *param);
 int _curl_easy_getinfo_socket(void *curl, int option, uintptr_t *result);
