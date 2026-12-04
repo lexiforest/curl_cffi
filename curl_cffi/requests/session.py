@@ -1064,7 +1064,7 @@ class Session(BaseSession[R]):
         perk: Optional[str] = None,
         extra_fp: Optional[Union[ExtraFingerprints, ExtraFpDict]] = None,
         default_headers: Optional[bool] = None,
-        default_encoding: Union[str, Callable[[bytes], str]] = "utf-8",
+        default_encoding: Union[str, Callable[[bytes], str], 4] = NOT_SET,
         quote: Union[str, Literal[False]] = "",
         http_version: Optional[Union[CurlHttpVersion, HttpVersionLiteral]] = None,
         interface: Optional[str] = None,
@@ -1086,6 +1086,9 @@ class Session(BaseSession[R]):
             or stream_buffer_chunks < 1
         ):
             raise ValueError("stream_buffer_chunks must be a positive integer")
+
+        if isinstance(default_encoding, NotSetType):
+            default_encoding = self.default_encoding
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
@@ -1855,7 +1858,7 @@ class AsyncSession(BaseSession[R]):
         perk: Optional[str] = None,
         extra_fp: Optional[Union[ExtraFingerprints, ExtraFpDict]] = None,
         default_headers: Optional[bool] = None,
-        default_encoding: Union[str, Callable[[bytes], str]] = "utf-8",
+        default_encoding: Union[str, Callable[[bytes], str], NotSetType] = NOT_SET,
         quote: Union[str, Literal[False]] = "",
         http_version: Optional[Union[CurlHttpVersion, HttpVersionLiteral]] = None,
         interface: Optional[str] = None,
@@ -1877,6 +1880,9 @@ class AsyncSession(BaseSession[R]):
             or stream_buffer_chunks < 1
         ):
             raise ValueError("stream_buffer_chunks must be a positive integer")
+
+        if isinstance(default_encoding, NotSetType):
+            default_encoding = self.default_encoding
 
         body = content if content is not None else data
         body_position = _capture_body_position(data, content)
