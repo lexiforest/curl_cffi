@@ -105,3 +105,53 @@ async def test_setopt_passes_integer_options_by_value():
         assert ac.setopt(CurlMOpt.MAXCONNECTS, 10) == 0
     finally:
         await ac.close()
+
+
+class _DeadWaker:
+    """A waker socket whose send always fails, like a reset Windows pair."""
+
+    def __init__(self, exc):
+        self.exc = exc
+
+    def send(self, data):
+        raise self.exc
+
+
+def _selector_thread_with_waker(waker):
+    from curl_cffi._asyncio_selector import SelectorThread
+
+    thread = SelectorThread.__new__(SelectorThread)
+    thread._closed = False
+    thread._waker_w = waker
+    return thread
+
+
+def test_wake_selector_tolerates_reset_waker():
+    # https://github.com/lexiforest/curl_cffi/issues/847
+    # On Windows the waker is a loopback socketpair; when it is reset, send()
+    # raises ConnectionResetError instead of BlockingIOError, and that used
+    # to escape _wake_selector (and, via socket_function, the cffi callback).
+    for exc in (
+        ConnectionResetError(10054, "connection forcibly closed"),
+        ConnectionAbortedError(10053, "connection aborted"),
+        BlockingIOError(),
+    ):
+        thread = _selector_thread_with_waker(_DeadWaker(exc))
+        thread._wake_selector()  # must not raise
+
+
+def test_wake_selector_still_wakes_healthy_selector():
+    sent = []
+
+    class HealthyWaker:
+        def send(self, data):
+            sent.append(data)
+            return len(data)
+
+    thread = _selector_thread_with_waker(HealthyWaker())
+    thread._wake_selector()
+    assert sent == [b"a"]
+
+    thread._closed = True
+    thread._wake_selector()
+    assert sent == [b"a"]
