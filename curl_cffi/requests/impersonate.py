@@ -32,6 +32,7 @@ BrowserTypeLiteral = Literal[
     "chrome151_macos",
     "chrome152",
     "chrome152_macos",
+    "chrome154",
     "chrome99_android",
     "chrome131_android",
     # Safari
@@ -87,7 +88,7 @@ BrowserTypeLiteral = Literal[
 ]
 
 
-DEFAULT_CHROME = "chrome152"
+DEFAULT_CHROME = "chrome154"
 DEFAULT_EDGE = "edge101"
 DEFAULT_SAFARI = "safari270"
 DEFAULT_SAFARI_IOS = "safari270_ios"
@@ -99,7 +100,7 @@ DEFAULT_TOR = "tor145"
 
 
 REAL_TARGET_MAP = {
-    "chrome": "chrome152",
+    "chrome": "chrome154",
     "edge": "edge101",
     "safari": "safari270",
     "safari_ios": "safari270_ios",
@@ -159,6 +160,7 @@ class BrowserType(str, Enum):  # TODO: remove in version 1.x
     chrome151_macos = "chrome151_macos"
     chrome152 = "chrome152"
     chrome152_macos = "chrome152_macos"
+    chrome154 = "chrome154"
     chrome99_android = "chrome99_android"
     chrome131_android = "chrome131_android"
     safari153 = "safari153"
@@ -196,6 +198,7 @@ class BrowserType(str, Enum):  # TODO: remove in version 1.x
 class ExtraFingerprints:
     tls_min_version: Optional[int] = None
     tls_grease: Optional[bool] = None
+    tls_grease_sigalgs: Optional[bool] = None
     tls_permute_extensions: Optional[bool] = None
     tls_cert_compression: Optional[Literal["zlib", "brotli"]] = None
     tls_signature_algorithms: Optional[list[str]] = None
@@ -215,6 +218,7 @@ class ExtraFingerprints:
 class ExtraFpDict(TypedDict, total=False):
     tls_min_version: Optional[int]
     tls_grease: Optional[bool]
+    tls_grease_sigalgs: Optional[bool]
     tls_permute_extensions: Optional[bool]
     tls_cert_compression: Optional[Literal["zlib", "brotli"]]
     tls_signature_algorithms: Optional[list[str]]

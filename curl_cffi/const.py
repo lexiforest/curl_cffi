@@ -361,6 +361,7 @@ class CurlOpt(IntEnum):
     HTTP3_SSL_PERMUTE_EXTENSIONS = 0 + 1039
     TLS_TRUST_ANCHORS = 10000 + 1040
     QUIC_INITIAL_PACKET_NUMBER = 0 + 1041
+    TLS_GREASE_SIGALGS = 0 + 1042
 
     if locals().get("WRITEDATA"):
         FILE = locals().get("WRITEDATA")

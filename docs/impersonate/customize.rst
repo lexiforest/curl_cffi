@@ -145,6 +145,21 @@ and non-standard TLS options created for this project:
 * ``CURLOPT_SSL_CERT_COMPRESSION``
 * ``CURLOPT_SSL_ENABLE_TICKET``
 * ``CURLOPT_SSL_PERMUTE_EXTENSIONS``
+* ``CURLOPT_TLS_GREASE_SIGALGS`` adds a GREASE value to the TLS ClientHello
+  ``signature_algorithms`` extension on TCP connections. Set it to ``1`` to
+  enable or ``0`` to disable; it does not affect HTTP/3 (QUIC).
+
+``TLS_GREASE_SIGALGS`` is also available as ``tls_grease_sigalgs`` on
+``Fingerprint``, ``ExtraFingerprints``, and in ``extra_fp`` dictionaries:
+
+.. code-block:: python
+
+   curl_cffi.get(url, extra_fp={"tls_grease_sigalgs": True})
+   curl_cffi.get(url, curl_options={CurlOpt.TLS_GREASE_SIGALGS: 1})
+
+Leaving ``tls_grease_sigalgs`` unset or setting it to ``None`` preserves the
+profile's setting. Explicit ``False`` disables it. This requires a native
+curl-impersonate build supporting ``CURLOPT_TLS_GREASE_SIGALGS``.
 
 For Akamai http2 fingerprints, you can fully customize the 3 parts:
 

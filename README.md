@@ -24,6 +24,7 @@ Python 3.10 is the minimum supported version since v0.14.
 ## Recent highlights
 
 - 🧭 Our new toy, [brimp](https://github.com/lexiforest/brimp), a lightweight browser, works like curl_cffi with JavaScript enabled. Try it out today!
+- 🆕 **0.17.1** adds Chrome 154 on macOS with HTTP/3 fingerprints via curl-impersonate 2.4.0, and updates the `chrome` alias to `chrome154`.
 - 🆕 **0.17.0** updates to curl-impersonate 2.3.0 (curl 8.23.0), with Chrome 151/152, Safari 27, and Firefox 153–155 profiles.
 
 ## Recall.ai - API for meeting recordings
@@ -221,7 +222,7 @@ We offer the Safari, Chrome, Firefox updates for free and others as part of the 
 
 The current number of fingerprints:
 
-![Preset](https://img.shields.io/badge/Preset_Fingerprints-47-blue)
+![Preset](https://img.shields.io/badge/Preset_Fingerprints-48-blue)
 ![Free](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.free&label=Free%20Fingerprints)
 ![Pro](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.all&label=Pro%20Fingerprints)
 
