@@ -408,6 +408,14 @@ NATIVE_IMPERSONATE_TARGETS = [
         "h3_fingerprints": False,
     },
     {
+        "browser": "Firefox",
+        "version": "160.0",
+        "os": "Windows",
+        "os_version": "10",
+        "target_name": "firefox160",
+        "h3_fingerprints": False,
+    },
+    {
         "browser": "Tor",
         "version": "14.5",
         "os": "macOS",

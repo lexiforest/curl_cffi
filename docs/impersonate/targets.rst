@@ -62,6 +62,7 @@ to specify your own customized fingerprints. See below for details.
 - firefox153 :sup:`16`
 - firefox154 :sup:`16`
 - firefox155 :sup:`16`
+- firefox160 :sup:`18`
 - tor145 :sup:`8`
 
 Notes:
@@ -83,6 +84,7 @@ Notes:
 15. Added in version ``0.16.1``.
 16. Added in version ``0.17.0b1`` (curl-impersonate 2.3.0).
 17. Added in version ``0.17.1`` (curl-impersonate 2.4.0).
+18. Added in version ``0.17.1`` (curl-impersonate 2.4.2).
 
 
 Which target version to use?
@@ -102,7 +104,9 @@ browser versions, you can simply use ``chrome``, ``firefox``, ``safari`` and ``c
 Chrome 151 and 152 have separate Windows targets (``chrome151``, ``chrome152``)
 and macOS targets (``chrome151_macos``, ``chrome152_macos``). The ``chrome154``
 target uses the macOS 26.0 profile, and the ``chrome`` alias selects this target.
-Firefox 153, 154 and 155 do not include dedicated HTTP/3 fingerprints.
+The ``firefox160`` target uses the Windows 10 profile, and the ``firefox`` alias
+selects this target. Firefox 153, 154, 155 and 160 do not include dedicated HTTP/3
+fingerprints.
 
 Tips:
 

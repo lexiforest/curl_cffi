@@ -57,6 +57,7 @@ BrowserTypeLiteral = Literal[
     "firefox153",
     "firefox154",
     "firefox155",
+    "firefox160",
     "tor145",
     # alias
     "chrome",
@@ -95,7 +96,7 @@ DEFAULT_SAFARI_IOS = "safari270_ios"
 DEFAULT_SAFARI_BETA = "safari270"
 DEFAULT_SAFARI_IOS_BETA = "safari270_ios"
 DEFAULT_CHROME_ANDROID = "chrome131_android"
-DEFAULT_FIREFOX = "firefox155"
+DEFAULT_FIREFOX = "firefox160"
 DEFAULT_TOR = "tor145"
 
 
@@ -107,7 +108,7 @@ REAL_TARGET_MAP = {
     "safari_beta": "safari270",
     "safari_ios_beta": "safari270_ios",
     "chrome_android": "chrome131_android",
-    "firefox": "firefox155",
+    "firefox": "firefox160",
     "tor": "tor145",
 }
 
@@ -183,6 +184,7 @@ class BrowserType(str, Enum):  # TODO: remove in version 1.x
     firefox153 = "firefox153"
     firefox154 = "firefox154"
     firefox155 = "firefox155"
+    firefox160 = "firefox160"
     tor145 = "tor145"
 
     # deprecated aliases

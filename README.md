@@ -24,8 +24,7 @@ Python 3.10 is the minimum supported version since v0.14.
 ## Recent highlights
 
 - 🧭 Our new toy, [brimp](https://github.com/lexiforest/brimp), a lightweight browser, works like curl_cffi with JavaScript enabled. Try it out today!
-- 🆕 **0.17.1** adds Chrome 154 on macOS with HTTP/3 fingerprints via curl-impersonate 2.4.0, and updates the `chrome` alias to `chrome154`.
-- 🆕 **0.17.0** updates to curl-impersonate 2.3.0 (curl 8.23.0), with Chrome 151/152, Safari 27, and Firefox 153–155 profiles.
+- 🆕 **0.17.1** adds Chrome 154 on macOS with HTTP/3 fingerprints and Firefox 160 on Windows via curl-impersonate 2.4.2.
 
 ## Recall.ai - API for meeting recordings
 
