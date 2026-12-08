@@ -1,4 +1,6 @@
 import pickle
+from http.cookiejar import Cookie, CookieJar
+from types import SimpleNamespace
 
 import pytest
 
@@ -87,3 +89,59 @@ def test_get_dict():
     assert d_example["hello"] == "world"
     assert len(d_test) == 1
     assert d_test["foo"] == "bar"
+
+
+def test_bytes_cookie_value_set_and_curl_format():
+    c = Cookies()
+    c.set("test", b"bytesvalue", domain=".example.com")
+    assert c.get("test", domain=".example.com") == "bytesvalue"
+
+    req = SimpleNamespace(url="https://example.com/", headers={})
+    morsels = c.get_cookies_for_curl(req)
+    assert len(morsels) == 1
+    assert (
+        morsels[0].to_curl_format()
+        == ".example.com\tTRUE\t/\tFALSE\t0\ttest\tbytesvalue"
+    )
+
+
+def test_bytes_cookie_value_from_dict_and_list():
+    c_dict = Cookies({"token": b"abc123"})
+    assert c_dict.get("token") == "abc123"
+
+    c_list = Cookies([("token", b"xyz789")])
+    assert c_list.get("token") == "xyz789"
+
+
+def test_bytes_cookie_value_from_cookiejar_and_morsel():
+    jar = CookieJar()
+    jar.set_cookie(
+        Cookie(
+            version=0,
+            name="raw",
+            value=b"val\xff",  # type: ignore[arg-type]
+            port=None,
+            port_specified=False,
+            domain="example.com",
+            domain_specified=True,
+            domain_initial_dot=False,
+            path="/",
+            path_specified=True,
+            secure=False,
+            expires=None,
+            discard=True,
+            comment=None,
+            comment_url=None,
+            rest={},
+            rfc2109=False,
+        )
+    )
+    c = Cookies(jar)
+    req = SimpleNamespace(url="https://example.com/", headers={})
+    morsels = c.get_cookies_for_curl(req)
+    assert len(morsels) == 1
+    assert morsels[0].value == "val\xff"
+    assert morsels[0].to_curl_format() == "example.com\tTRUE\t/\tFALSE\t0\traw\tval\xff"
+
+    direct = CurlMorsel(name="foo", value=b"bar", hostname="example.com")  # type: ignore[arg-type]
+    assert direct.to_curl_format() == "example.com\tFALSE\t/\tFALSE\t0\tfoo\tbar"
