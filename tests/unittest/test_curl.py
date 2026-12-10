@@ -19,6 +19,7 @@ from curl_cffi import (
     CurlOpt,
     CurlProxyType,
     _wrapper,
+    ffi,
 )
 from curl_cffi.curl import _default_cacert
 
@@ -350,6 +351,26 @@ def test_cainfo_blob_untrusted(https_server):
     with pytest.raises(CurlError) as exc_info:
         c.perform()
     assert exc_info.value.code == CurlECode.PEER_FAILED_VERIFICATION
+
+
+@pytest.mark.parametrize("value", [None, ffi.NULL], ids=["none", "ffi_null"])
+def test_cainfo_blob_clear(https_server, ca_cert_pem_file, value):
+    c = Curl()
+    try:
+        url = https_server.url.copy_with(host="localhost")
+        c.setopt(CurlOpt.URL, str(url).encode())
+        c.setopt(CurlOpt.CAINFO, ca_cert_pem_file)
+        c.setopt(CurlOpt.CAINFO_BLOB, trustme.CA().cert_pem.bytes())
+        with pytest.raises(CurlError) as exc_info:
+            c.perform()
+        assert exc_info.value.code == CurlECode.PEER_FAILED_VERIFICATION
+
+        c.setopt(CurlOpt.CAINFO_BLOB, value)
+        c.setopt(CurlOpt.WRITEDATA, BytesIO())
+        c.perform()
+        assert c.getinfo(CurlInfo.RESPONSE_CODE) == 200
+    finally:
+        c.close()
 
 
 def test_sslcert_blob(mtls_server, cert_authority, client_cert):

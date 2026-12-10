@@ -389,7 +389,8 @@ class Curl:
 
         Args:
             option: option to set, using constants from CurlOpt enum
-            value: value to set, strings will be handled automatically
+            value: value to set, strings will be handled automatically.
+                For blob options, ``None`` or ``ffi.NULL`` clears the value.
 
         Returns:
             0 if no error, see ``CurlECode``.
@@ -460,15 +461,18 @@ class Curl:
             lib._curl_easy_setopt(self._curl, CurlOpt.DEBUGFUNCTION, lib.debug_function)
             option = CurlOpt.DEBUGDATA
         elif value_type == "struct curl_blob*":
-            if isinstance(value, str):
-                value = value.encode()
-            # CURL_BLOB_COPY makes libcurl copy the data during setopt, so the
-            # buffer only has to outlive this call.
-            blob_data = ffi.from_buffer(value)
-            c_value = ffi.new(
-                value_type,
-                {"data": blob_data, "len": len(blob_data), "flags": CURL_BLOB_COPY},
-            )
+            if value is None or value is ffi.NULL:
+                c_value = ffi.NULL
+            else:
+                if isinstance(value, str):
+                    value = value.encode()
+                # CURL_BLOB_COPY makes libcurl copy the data during setopt, so the
+                # buffer only has to outlive this call.
+                blob_data = ffi.from_buffer(value)
+                c_value = ffi.new(
+                    value_type,
+                    {"data": blob_data, "len": len(blob_data), "flags": CURL_BLOB_COPY},
+                )
         elif value_type == "char*":
             if isinstance(value, str):
                 # Windows/libcurl expects ANSI code page for file paths (char*).
