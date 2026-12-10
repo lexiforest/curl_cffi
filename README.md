@@ -16,14 +16,12 @@ python http clients like `httpx` or `requests`, `curl_cffi` can impersonate
 browsers' TLS/JA3 and HTTP/2 fingerprints. If you are blocked by some
 website for no obvious reason, you can give `curl_cffi` a try.
 
-For JavaScript bindings, see [impers](https://github.com/lexiforest/impers), for solving
+Python 3.10 is the minimum supported version since v0.14. For JavaScript bindings, see [impers](https://github.com/lexiforest/impers), for solving
 JavaScript challenges, see [brimp](https://github.com/lexiforest/brimp).
-
-Python 3.10 is the minimum supported version since v0.14.
 
 ## Recent highlights
 
-- 🧭 Our new toy, [brimp](https://github.com/lexiforest/brimp), a lightweight browser, works like curl_cffi with JavaScript enabled. Try it out today!
+- ⚠️ Stop using curl_cffi directly! [webuse](https://github.com/lexiforest/webuse) is the native scraping framework based on curl_cffi.
 - 🆕 **0.17.1** adds Chrome 154 on macOS with HTTP/3 fingerprints and Firefox 160 on Windows via curl-impersonate 2.4.2.
 
 ## Recall.ai - API for meeting recordings
@@ -31,10 +29,6 @@ Python 3.10 is the minimum supported version since v0.14.
 <a href="https://www.recall.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=lexiforest-curl_cffi" target="_blank"><img src="https://cdn.prod.website-files.com/620d732b1f1f7b244ac89f0e/66b294e51ee15f18dd2b171e_recall-logo.svg" alt="Recall.ai" height="47" width="149"></a>
 
 If you’re looking for a meeting recording API, consider checking out [Recall.ai](https://www.recall.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=lexiforest-curl_cffi), an API that records Zoom, Google Meet, Microsoft Teams, in-person meetings, and more.
-
-## Sponsors
-
-Maintenance of this project is made possible by all the <a href="https://github.com/lexiforest/curl_cffi/graphs/contributors">contributors</a> and <a href="https://github.com/sponsors/lexiforest">sponsors</a>. If you'd like to sponsor this project and have your avatar or company logo appear below <a href="https://github.com/sponsors/lexiforest">click here</a>. 💖
 
 ------
 
@@ -65,16 +59,6 @@ No browser automation. Just simple API calls that return the exact cookies and h
 <a href="https://cloro.dev/?utm_source=referral&utm_medium=curl_cffi">cloro</a>: SERP and AI search API for Google, Bing, ChatGPT, Gemini, Google AI Mode, Google AI Overviews and Bing AI Mode.
 
 ------
-
-## Impersonate Suite
-
-`curl-cffi` is part of the impersonate suite.
-
-- [curl-impersonate](https://github.com/lexiforest/curl-impersonate). A curl distribution that impersonates browsers.
-- [curl_cffi](https://github.com/lexiforest/curl_cffi). Python binding to curl-impersonate.
-- [brimp](https://docs.brimp.ai). Browser-impersonate, a lightweight browser
-- [impers](https://github.com/lexiforest/impers). Node.js binding to curl-impersonate.
-- [impersonate.pro](https://impersonate.pro). Commercial support, more fingerprints and cloud offering.
 
 ## Features
 
@@ -108,7 +92,7 @@ Notes:
 
     pip install curl_cffi --upgrade
 
-This should work on Linux, macOS and Windows out of the box.
+This works on Linux, macOS and Windows out of the box.
 
 On macOS, you can also install via Homebrew:
 
@@ -124,6 +108,55 @@ To install unstable version from GitHub:
     cd curl_cffi
     make preprocess
     pip install .
+
+## Supported impersonate browsers
+
+### Open Source
+
+`curl_cffi` supports the same browser versions preset as supported by our [fork](https://github.com/lexiforest/curl-impersonate) of [curl-impersonate](https://github.com/lwthiker/curl-impersonate):
+
+The open source version of `curl_cffi` includes versions when we are adding new capabilities for impersonating.
+If you see a version, e.g. `chrome135`, was skipped, it's simply because there's nothing new or we were busy at that time.
+You can simply impersonate it with your own headers and the previous browser target.
+
+For a full list of preset fingerprints, see the [curl-impersonate docs](https://curl-impersonate.readthedocs.io/en/latest/fingerprints.html).
+We will no longer put duplicated and outdated info here.
+
+### Commercial version
+
+If you want a weekly updated fingerprints list, consider buying commercial support from [impersonate.pro](https://impersonate.pro).
+We have comprehensive browser tls, http and JavaScript fingerprints database for almost all the browser versions on various platforms.
+
+No extra packages, just configure the api key and update the fingerprints within curl-cffi. See [docs](https://curl-cffi.readthedocs.io/en/latest/cli/pro.html).
+
+```sh
+curl-cffi config --api-key imp_xxxxxxxx
+curl-cffi update
+```
+
+
+The current number of fingerprints:
+
+![Preset](https://img.shields.io/badge/Preset_Fingerprints-48-blue)
+![Free](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.free&label=Free%20Fingerprints)
+![Pro](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.all&label=Pro%20Fingerprints)
+
+### Listing targets
+
+To see the current list of fingerprints on your device, use the command line:
+
+```sh
+curl-cffi list
+```
+
+To update fingerprints from impersonate.pro, use the command line:
+
+```sh
+curl-cffi update
+```
+
+If you are trying to impersonate a target other than a browser, use `ja3=...`, `akamai=...`, `extra_fp=...`, and `perk=...`
+to specify your own customized fingerprints. See the [docs on impersonation](https://curl-cffi.readthedocs.io/en/latest/impersonate/_index.html) for details.
 
 ## Usage
 
@@ -201,44 +234,6 @@ r = s.get("https://httpbin.org/cookies")
 print(r.json())
 # {'cookies': {'foo': 'bar'}}
 ```
-
-### Supported impersonate browsers
-
-`curl_cffi` supports the same browser versions preset as supported by our [fork](https://github.com/lexiforest/curl-impersonate) of [curl-impersonate](https://github.com/lwthiker/curl-impersonate):
-
-The open source version of `curl_cffi` includes versions when we are adding new capabilities for impersonating.
-If you see a version, e.g. `chrome135`, was skipped, it's simply because there's nothing new or we were busy at that time.
-You can simply impersonate it with your own headers and the previous browser target.
-
-For a full list of preset fingerprints, see the [curl-impersonate docs](https://curl-impersonate.readthedocs.io/en/latest/fingerprints.html).
-We will no longer put duplicated and outdated info here.
-
-If you don't want to look up the headers/etc by yourself, consider buying commercial support from [impersonate.pro](https://impersonate.pro).
-We have comprehensive browser tls, http and JavaScript fingerprints database for almost all the browser versions on various platforms.
-
-Since v0.15.1, you can use `curl-cffi update` to retrieve the latest fingerprints, without updating to a new version.
-We offer the Safari, Chrome, Firefox updates for free and others as part of the [commercial plan](https://impersonate.pro).
-
-The current number of fingerprints:
-
-![Preset](https://img.shields.io/badge/Preset_Fingerprints-48-blue)
-![Free](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.free&label=Free%20Fingerprints)
-![Pro](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.impersonate.pro%2Fv1%2Fcounts&query=%24.all&label=Pro%20Fingerprints)
-
-To see the current list of fingerprints on your device, use the command line:
-
-```sh
-curl-cffi list
-```
-
-To update fingerprints from impersonate.pro, use the command line:
-
-```sh
-curl-cffi update
-```
-
-If you are trying to impersonate a target other than a browser, use `ja3=...`, `akamai=...`, `extra_fp=...`, and `perk=...`
-to specify your own customized fingerprints. See the [docs on impersonation](https://curl-cffi.readthedocs.io/en/latest/impersonate/_index.html) for details.
 
 ### Asyncio
 
