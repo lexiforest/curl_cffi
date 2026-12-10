@@ -50,6 +50,10 @@ to ignore proxy environment variables:
 Explicit ``proxy=`` and ``proxies=`` settings still apply. With
 ``trust_env=False``, ``no_proxy`` also cannot bypass an explicit proxy.
 
+``trust_env=False`` also ignores ``SSL_CERT_FILE``, ``CURL_CA_BUNDLE`` and
+``REQUESTS_CA_BUNDLE`` for the default CA bundle. CA bundles passed explicitly
+with ``verify=`` or ``Curl(cacert=...)`` still apply.
+
 .. warning::
 
    For beginners, a very common mistake is to add ``https://`` prefix to the ``https`` proxy.
