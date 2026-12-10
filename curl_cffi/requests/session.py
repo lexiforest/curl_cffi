@@ -1064,7 +1064,7 @@ class Session(BaseSession[R]):
         perk: Optional[str] = None,
         extra_fp: Optional[Union[ExtraFingerprints, ExtraFpDict]] = None,
         default_headers: Optional[bool] = None,
-        default_encoding: Union[str, Callable[[bytes], str], 4] = NOT_SET,
+        default_encoding: Union[str, Callable[[bytes], str], NotSetType] = NOT_SET,
         quote: Union[str, Literal[False]] = "",
         http_version: Optional[Union[CurlHttpVersion, HttpVersionLiteral]] = None,
         interface: Optional[str] = None,
