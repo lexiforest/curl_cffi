@@ -286,9 +286,13 @@ async def test_early_http2_response_with_open_upload(server, stream, ending):
                     with pytest.raises(asyncio.CancelledError):
                         await task
                 elif ending == "drop":
-                    with pytest.raises(IncompleteRead) as exc:
+                    # Closing the peer can report EOF or a TCP reset on Windows.
+                    with pytest.raises((IncompleteRead, ConnectionError)) as exc:
                         await asyncio.wait_for(task, 5)
-                    assert exc.value.code == CurlECode.PARTIAL_FILE
+                    assert (type(exc.value), exc.value.code) in (
+                        (IncompleteRead, CurlECode.PARTIAL_FILE),
+                        (ConnectionError, CurlECode.RECV_ERROR),
+                    )
                 else:
                     assert await asyncio.wait_for(task, 5) == b"hello"
                 assert upload_closed.is_set()
