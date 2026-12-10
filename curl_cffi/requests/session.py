@@ -1782,9 +1782,11 @@ class AsyncSession(BaseSession[R]):
                 return error(str(e), e.code, rsp)
 
             async def finish() -> None:
-                if async_reader is not None:
-                    await async_reader.close()
-                self.release_curl(curl)
+                try:
+                    if async_reader is not None:
+                        await async_reader.close()
+                finally:
+                    self.release_curl(curl)
 
             try:
                 await body.start(to_error, finish)
@@ -1823,9 +1825,11 @@ class AsyncSession(BaseSession[R]):
                     rsp.raise_for_status()
                 return rsp
             finally:
-                if async_reader is not None:
-                    await async_reader.close()
-                self.release_curl(curl)
+                try:
+                    if async_reader is not None:
+                        await async_reader.close()
+                finally:
+                    self.release_curl(curl)
 
     async def request(
         self,

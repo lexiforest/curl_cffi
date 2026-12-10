@@ -448,6 +448,7 @@ class _AsyncIterableReader:
         self._buffer = bytearray()
         self._done = False
         self._paused = False
+        self._closed = False
         self._exception: BaseException | None = None
         self._task: asyncio.Task[None] | None = None
 
@@ -455,6 +456,9 @@ class _AsyncIterableReader:
         self._task = asyncio.create_task(self._produce())
 
     async def close(self) -> None:
+        # Cancelling the producer runs its finally block, but the transfer may
+        # already have left the multi handle and must not be resumed then.
+        self._closed = True
         task = self._task
         if task is None:
             return
@@ -496,7 +500,7 @@ class _AsyncIterableReader:
                 self._resume()
 
     def _resume(self) -> None:
-        if self._paused:
+        if self._paused and not self._closed:
             self._paused = False
             self._curl.pause(CURLPAUSE_SEND_CONT)
 

@@ -7,12 +7,14 @@ import sys
 import textwrap
 from contextlib import closing, suppress
 from hashlib import sha256
+from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
 
-from curl_cffi import AsyncCurl, CurlOpt, Headers
+from curl_cffi import AsyncCurl, Curl, CurlOpt, Headers
 from curl_cffi.const import CurlECode, CurlInfo
+from curl_cffi.curl import CURL_READFUNC_PAUSE, CURLPAUSE_SEND_CONT
 from curl_cffi.requests import AsyncSession, RequestsError
 from curl_cffi.requests.errors import SessionClosed
 from curl_cffi.requests.exceptions import (
@@ -23,6 +25,7 @@ from curl_cffi.requests.exceptions import (
     UnrewindableBodyError,
 )
 from curl_cffi.requests.models import Response
+from curl_cffi.requests.streams import _AsyncIterableReader
 
 
 async def test_get(server):
@@ -127,7 +130,8 @@ async def test_async_iterable_content_error_propagates(server):
             )
 
 
-async def test_async_iterable_content_is_closed_on_cancellation(server):
+@pytest.mark.parametrize("stream", [False, True])
+async def test_async_iterable_content_is_closed_on_cancellation(server, stream):
     started = asyncio.Event()
     closed = asyncio.Event()
 
@@ -141,15 +145,108 @@ async def test_async_iterable_content_is_closed_on_cancellation(server):
         finally:
             closed.set()
 
-    async with AsyncSession() as s:
+    async with AsyncSession(max_clients=1) as s:
         task = asyncio.create_task(
-            s.post(str(server.url.copy_with(path="/echo_body")), content=content())
+            s.post(
+                str(server.url.copy_with(path="/echo_body")),
+                content=content(),
+                stream=stream,
+            )
         )
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert closed.is_set()
+        assert s.pool.qsize() == 1
+        r = await asyncio.wait_for(s.get(str(server.url)), 1)
+        assert r.status_code == 200
+
+
+async def test_closing_paused_upload_does_not_resume():
+    started = asyncio.Event()
+    closed = asyncio.Event()
+
+    async def content():
+        try:
+            started.set()
+            await asyncio.Event().wait()
+            yield b"unused"
+        finally:
+            await asyncio.sleep(0)
+            closed.set()
+
+    curl = Mock(spec=Curl)
+    reader = _AsyncIterableReader(content(), curl)
+    reader.start()
+    try:
         await asyncio.wait_for(started.wait(), 1)
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
-        await asyncio.wait_for(closed.wait(), 1)
+        assert reader.read(1024) == CURL_READFUNC_PAUSE
+        await reader.close()
+        await reader.close()
+        assert closed.is_set()
+        curl.pause.assert_not_called()
+    finally:
+        await reader.close()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+async def test_paused_upload_resumes_for_eof_or_producer_error(fail):
+    finish = asyncio.Event()
+    resumed = asyncio.Event()
+
+    async def content():
+        await finish.wait()
+        if fail:
+            raise ValueError("upload failed")
+        return
+        yield b"unused"
+
+    curl = Mock(spec=Curl)
+    curl.pause.side_effect = lambda action: resumed.set()
+    reader = _AsyncIterableReader(content(), curl)
+    reader.start()
+    try:
+        assert reader.read(1024) == CURL_READFUNC_PAUSE
+        finish.set()
+        await asyncio.wait_for(resumed.wait(), 1)
+        curl.pause.assert_called_once_with(CURLPAUSE_SEND_CONT)
+        if fail:
+            with pytest.raises(ValueError, match="upload failed"):
+                reader.read(1024)
+        else:
+            assert reader.read(1024) == b""
+    finally:
+        await reader.close()
+
+
+@pytest.mark.parametrize("stream", [False, True])
+async def test_upload_cleanup_error_releases_handle(server, monkeypatch, stream):
+    close = _AsyncIterableReader.close
+
+    async def failing_close(reader):
+        await close(reader)
+        raise ValueError("cleanup failed")
+
+    monkeypatch.setattr(_AsyncIterableReader, "close", failing_close)
+
+    async def content():
+        yield b"body"
+
+    async with AsyncSession(max_clients=1) as s:
+        with pytest.raises(ValueError, match="cleanup failed"):
+            r = await s.post(
+                str(server.url.copy_with(path="/echo_body")),
+                content=content(),
+                stream=stream,
+            )
+            if stream:
+                await r.acontent()
+        assert s.pool.qsize() == 1
+        r = await asyncio.wait_for(s.get(str(server.url)), 5)
+        assert r.status_code == 200
 
 
 def test_cancel_mid_body_with_debug_does_not_abort(server):
