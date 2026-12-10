@@ -2,6 +2,9 @@ import asyncio
 import base64
 import json
 import pickle
+import subprocess
+import sys
+import textwrap
 from contextlib import closing, suppress
 from hashlib import sha256
 from unittest.mock import Mock
@@ -333,6 +336,34 @@ async def test_upload_cleanup_error_releases_handle(server, monkeypatch, stream)
         assert s.pool.qsize() == 1
         r = await asyncio.wait_for(s.get(str(server.url)), 5)
         assert r.status_code == 200
+
+
+def test_cancel_mid_body_with_debug_does_not_abort(server):
+    # Cancelling a request whose body is still transferring removes a running
+    # handle, and libcurl calls the debug callback while doing so. The callback's
+    # handle must still be alive then, or cffi aborts the interpreter, which is
+    # why this runs in a subprocess.
+    url = str(server.url.copy_with(path="/hang_after_chunk"))
+    code = textwrap.dedent(
+        f"""
+        import asyncio
+        from contextlib import suppress
+        from curl_cffi.requests import AsyncSession
+
+        async def main():
+            async with AsyncSession(debug=True) as s:
+                with suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(s.get({url!r}), 0.5)
+            print("survived")
+
+        asyncio.run(main())
+        """
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=30
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert proc.stdout.strip() == "survived"
 
 
 async def test_one_shot_async_content_is_not_retried(server):

@@ -9,6 +9,7 @@ from typing import cast
 from unittest.mock import patch
 
 import pytest
+import trustme
 
 from curl_cffi import (
     Curl,
@@ -18,6 +19,7 @@ from curl_cffi import (
     CurlOpt,
     CurlProxyType,
     _wrapper,
+    ffi,
 )
 from curl_cffi.curl import _default_cacert
 
@@ -330,6 +332,69 @@ def test_verify_false(https_server):
     c.setopt(CurlOpt.SSL_VERIFYPEER, 0)
     c.setopt(CurlOpt.SSL_VERIFYHOST, 0)
     c.perform()
+
+
+def test_cainfo_blob(https_server, cert_authority):
+    c = Curl()
+    url = https_server.url.copy_with(host="localhost")
+    c.setopt(CurlOpt.URL, str(url).encode())
+    c.setopt(CurlOpt.CAINFO_BLOB, cert_authority.cert_pem.bytes())
+    c.setopt(CurlOpt.WRITEDATA, BytesIO())
+    c.perform()
+    assert c.getinfo(CurlInfo.RESPONSE_CODE) == 200
+
+
+def test_cainfo_blob_untrusted(https_server):
+    c = Curl()
+    c.setopt(CurlOpt.URL, str(https_server.url).encode())
+    c.setopt(CurlOpt.CAINFO_BLOB, trustme.CA().cert_pem.bytes())
+    with pytest.raises(CurlError) as exc_info:
+        c.perform()
+    assert exc_info.value.code == CurlECode.PEER_FAILED_VERIFICATION
+
+
+@pytest.mark.parametrize("value", [None, ffi.NULL], ids=["none", "ffi_null"])
+def test_cainfo_blob_clear(https_server, ca_cert_pem_file, value):
+    c = Curl()
+    try:
+        url = https_server.url.copy_with(host="localhost")
+        c.setopt(CurlOpt.URL, str(url).encode())
+        c.setopt(CurlOpt.CAINFO, ca_cert_pem_file)
+        c.setopt(CurlOpt.CAINFO_BLOB, trustme.CA().cert_pem.bytes())
+        with pytest.raises(CurlError) as exc_info:
+            c.perform()
+        assert exc_info.value.code == CurlECode.PEER_FAILED_VERIFICATION
+
+        c.setopt(CurlOpt.CAINFO_BLOB, value)
+        c.setopt(CurlOpt.WRITEDATA, BytesIO())
+        c.perform()
+        assert c.getinfo(CurlInfo.RESPONSE_CODE) == 200
+    finally:
+        c.close()
+
+
+def test_sslcert_blob(mtls_server, cert_authority, client_cert):
+    c = Curl()
+    url = mtls_server.url.copy_with(host="localhost")
+    c.setopt(CurlOpt.URL, str(url).encode())
+    c.setopt(CurlOpt.CAINFO_BLOB, cert_authority.cert_pem.bytes())
+    # bytearray and str are accepted as well as bytes
+    c.setopt(CurlOpt.SSLCERT_BLOB, bytearray(client_cert.cert_chain_pems[0].bytes()))
+    c.setopt(CurlOpt.SSLCERTTYPE, "PEM")
+    c.setopt(CurlOpt.SSLKEY_BLOB, client_cert.private_key_pem.bytes().decode())
+    c.setopt(CurlOpt.SSLKEYTYPE, "PEM")
+    c.setopt(CurlOpt.WRITEDATA, BytesIO())
+    c.perform()
+    assert c.getinfo(CurlInfo.RESPONSE_CODE) == 200
+
+
+def test_sslcert_blob_missing(mtls_server, cert_authority):
+    c = Curl()
+    url = mtls_server.url.copy_with(host="localhost")
+    c.setopt(CurlOpt.URL, str(url).encode())
+    c.setopt(CurlOpt.CAINFO_BLOB, cert_authority.cert_pem.bytes())
+    with pytest.raises(CurlError):
+        c.perform()
 
 
 def test_referer(server):

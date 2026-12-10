@@ -1383,9 +1383,11 @@ class AsyncSession(BaseSession[R]):
                 self.push_curl(curl)
 
     def release_curl(self, curl: Curl) -> None:
-        curl.clean_handles_and_buffers()
         if not self._closed:
+            # Remove the handle first: removing a transfer that is still running
+            # makes libcurl call the debug callback, whose handle must still exist.
             self.acurl.remove_handle(curl)
+            curl.clean_handles_and_buffers()
             curl.reset()
             self.push_curl(curl)
         else:

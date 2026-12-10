@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import json
 import os
 import queue
+import ssl
 import threading
 import time
 import typing
@@ -777,6 +778,28 @@ def https_server(cert_pem_file, cert_private_key_file):
         ssl_certfile=cert_pem_file,
         ssl_keyfile=cert_private_key_file,
         port=8001,
+        loop="asyncio",
+        ws="none",
+    )
+    server = TestServer(config=config)
+    yield from serve_in_thread(server)
+
+
+@pytest.fixture(scope="session")
+def client_cert(cert_authority):
+    return cert_authority.issue_cert("client@example.com")
+
+
+@pytest.fixture(scope="session")
+def mtls_server(cert_pem_file, cert_private_key_file, ca_cert_pem_file):
+    config = Config(
+        app=app,
+        lifespan="off",
+        ssl_certfile=cert_pem_file,
+        ssl_keyfile=cert_private_key_file,
+        ssl_ca_certs=ca_cert_pem_file,
+        ssl_cert_reqs=ssl.CERT_REQUIRED,
+        port=8003,
         loop="asyncio",
         ws="none",
     )
