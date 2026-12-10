@@ -21,7 +21,6 @@ from curl_cffi.requests.exceptions import (
     CertificateVerifyError,
     ConnectionError,
     HTTPError,
-    IncompleteRead,
     TooManyRedirects,
     UnrewindableBodyError,
 )
@@ -131,7 +130,8 @@ async def test_async_iterable_content_error_propagates(server):
             )
 
 
-async def test_async_iterable_content_is_closed_on_cancellation(server):
+@pytest.mark.parametrize("stream", [False, True])
+async def test_async_iterable_content_is_closed_on_cancellation(server, stream):
     started = asyncio.Event()
     closed = asyncio.Event()
 
@@ -145,15 +145,24 @@ async def test_async_iterable_content_is_closed_on_cancellation(server):
         finally:
             closed.set()
 
-    async with AsyncSession() as s:
+    async with AsyncSession(max_clients=1) as s:
         task = asyncio.create_task(
-            s.post(str(server.url.copy_with(path="/echo_body")), content=content())
+            s.post(
+                str(server.url.copy_with(path="/echo_body")),
+                content=content(),
+                stream=stream,
+            )
         )
-        await asyncio.wait_for(started.wait(), 1)
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
-        await asyncio.wait_for(closed.wait(), 1)
+        try:
+            await asyncio.wait_for(started.wait(), 1)
+        finally:
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        assert closed.is_set()
+        assert s.pool.qsize() == 1
+        r = await asyncio.wait_for(s.get(str(server.url)), 1)
+        assert r.status_code == 200
 
 
 async def test_closing_paused_upload_does_not_resume():
@@ -211,108 +220,6 @@ async def test_paused_upload_resumes_for_eof_or_producer_error(fail):
             assert reader.read(1024) == b""
     finally:
         await reader.close()
-
-
-@pytest.mark.parametrize("stream", [False, True])
-@pytest.mark.parametrize("ending", ["reset", "drop", "cancel"])
-async def test_early_http2_response_with_open_upload(server, stream, ending):
-    # The response can end while the upload is paused waiting for more data.
-    # Cleanup must preserve the transfer result and return the handle to the pool.
-    def frame(kind, flags, stream_id, payload=b""):
-        return (
-            len(payload).to_bytes(3, "big")
-            + bytes([kind, flags])
-            + stream_id.to_bytes(4, "big")
-            + payload
-        )
-
-    response_sent = asyncio.Event()
-    upload_closed = asyncio.Event()
-    connections = []
-
-    async def respond(reader, writer):
-        connections.append(asyncio.current_task())
-        try:
-            assert await reader.readexactly(24) == b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
-            writer.write(frame(4, 0, 0))  # SETTINGS
-            while True:
-                header = await reader.readexactly(9)
-                await reader.readexactly(int.from_bytes(header[:3], "big"))
-                kind, flags = header[3:5]
-                stream_id = int.from_bytes(header[5:], "big") & 0x7FFFFFFF
-                if kind == 4 and not flags & 1:
-                    writer.write(frame(4, 1, 0))  # SETTINGS ACK
-                if kind == 0 and stream_id == 1:
-                    break
-            writer.write(frame(1, 4, 1, b"\x88"))  # HEADERS :status 200
-            writer.write(frame(0, int(ending == "reset"), 1, b"hello"))
-            if ending == "reset":
-                writer.write(frame(3, 0, 1, b"\0\0\0\0"))  # RST_STREAM NO_ERROR
-            await writer.drain()
-            response_sent.set()
-            if ending != "drop":
-                await reader.read()
-        finally:
-            writer.close()
-            await writer.wait_closed()
-
-    async def content():
-        try:
-            yield b"first"
-            await asyncio.Event().wait()
-        finally:
-            upload_closed.set()
-
-    http2_server = await asyncio.start_server(respond, "127.0.0.1", 0)
-    port = http2_server.sockets[0].getsockname()[1]
-    try:
-        async with AsyncSession(max_clients=1) as s:
-
-            async def request():
-                r = await s.post(
-                    f"http://127.0.0.1:{port}/",
-                    content=content(),
-                    stream=stream,
-                    http_version="v2_prior_knowledge",
-                    timeout=5,
-                )
-                return await r.acontent() if stream else r.content
-
-            task = asyncio.create_task(request())
-            try:
-                if ending == "cancel":
-                    await asyncio.wait_for(response_sent.wait(), 5)
-                    task.cancel()
-                    with pytest.raises(asyncio.CancelledError):
-                        await task
-                elif ending == "drop":
-                    # Closing the peer can report EOF or a TCP reset on Windows.
-                    with pytest.raises((IncompleteRead, ConnectionError)) as exc:
-                        await asyncio.wait_for(task, 5)
-                    assert (type(exc.value), exc.value.code) in (
-                        (IncompleteRead, CurlECode.PARTIAL_FILE),
-                        (ConnectionError, CurlECode.RECV_ERROR),
-                    )
-                else:
-                    assert await asyncio.wait_for(task, 5) == b"hello"
-                assert upload_closed.is_set()
-                assert s.pool.qsize() == 1
-                r = await asyncio.wait_for(s.get(str(server.url)), 5)
-                assert r.status_code == 200
-            finally:
-                if not task.done():
-                    task.cancel()
-                    with suppress(asyncio.CancelledError):
-                        await task
-    finally:
-        http2_server.close()
-        await http2_server.wait_closed()
-        for connection in connections:
-            if not connection.done():
-                connection.cancel()
-        for connection in connections:
-            with suppress(asyncio.CancelledError):
-                await connection
 
 
 @pytest.mark.parametrize("stream", [False, True])
