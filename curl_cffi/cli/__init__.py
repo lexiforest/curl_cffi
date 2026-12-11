@@ -91,6 +91,12 @@ def _add_common_flags(parser: argparse.ArgumentParser) -> None:
         help="Download response body to file",
     )
     parser.add_argument("--output", "-o", default=None, help="Output file path")
+    parser.add_argument(
+        "--overwrite",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Overwrite the file if it already exists",
+    )
 
     parser.add_argument("--auth", "-a", default=None, help="user:password")
     parser.add_argument(

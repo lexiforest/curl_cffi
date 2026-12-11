@@ -77,9 +77,11 @@ the response headers, progress, and completion message.
      - Description
    * - ``--download``, ``-d``
      - Download response body to a file (filename from ``Content-Disposition``
-       header or URL path)
+       header or URL path). An existing file is never overwritten.
    * - ``--output``, ``-o``
      - Specify output file path
+   * - ``--overwrite``, ``--no-overwrite``
+     - Replace an existing file instead of failing (default: refuse)
 
 .. code-block:: bash
 
@@ -91,6 +93,9 @@ the response headers, progress, and completion message.
 
     # Download without headers or progress output
     curl-cffi get --quiet --download -o myfile.zip https://example.com/file.zip
+
+    # Overwrite myfile.zip if it already exists
+    curl-cffi get --download -o myfile.zip --overwrite https://example.com/file.zip
 
 Connection options
 ------------------

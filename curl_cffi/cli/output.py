@@ -207,6 +207,7 @@ def handle_download(
     url: str,
     output_path: str | None = None,
     quiet: bool = False,
+    overwrite: bool = False,
 ) -> None:
     if output_path is None:
         cd = response.headers.get("content-disposition", "")
@@ -219,24 +220,30 @@ def handle_download(
     content = response.content
     total = len(content)
 
-    if HAS_RICH and not quiet:
-        console = Console(stderr=True)
-        with Progress(
-            "[progress.description]{task.description}",
-            BarColumn(),
-            DownloadColumn(),
-            TransferSpeedColumn(),
-            console=console,
-        ) as progress:
-            task = progress.add_task(output_path, total=total)
-            with open(output_path, "wb") as f:
-                chunk_size = 64 * 1024
-                for offset in range(0, total, chunk_size):
-                    chunk = content[offset : offset + chunk_size]
-                    f.write(chunk)
-                    progress.advance(task, len(chunk))
-    else:
-        with open(output_path, "wb") as f:
-            f.write(content)
+    try:
+        mode = "wb" if overwrite else "xb"
+        if HAS_RICH and not quiet:
+            console = Console(stderr=True)
+            with Progress(
+                "[progress.description]{task.description}",
+                BarColumn(),
+                DownloadColumn(),
+                TransferSpeedColumn(),
+                console=console,
+            ) as progress:
+                task = progress.add_task(output_path, total=total)
+                with open(output_path, mode) as f:
+                    chunk_size = 64 * 1024
+                    for offset in range(0, total, chunk_size):
+                        chunk = content[offset : offset + chunk_size]
+                        f.write(chunk)
+                        progress.advance(task, len(chunk))
+        else:
+            with open(output_path, mode) as f:
+                f.write(content)
+    except FileExistsError:
+        raise SystemExit(
+            f"Error: {output_path!r} already exists, use --overwrite to replace it"
+        ) from None
     if not quiet:
         print(f"Downloaded to {output_path}", file=sys.stderr)

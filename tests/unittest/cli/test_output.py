@@ -7,6 +7,7 @@ from curl_cffi.cli.output import (
     _http_ver_label,
     _sanitize_filename,
     determine_print_spec,
+    handle_download,
 )
 
 
@@ -70,3 +71,51 @@ def test_determine_print_spec(overrides, expected):
 )
 def test_sanitize_filename(input, expected):
     assert _sanitize_filename(input) == expected
+
+
+class _FakeResponse:
+    def __init__(self, content: bytes = b"payload", headers: dict | None = None):
+        self.content = content
+        self.headers = headers or {}
+
+
+def test_download_does_not_overwrite_existing_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".bashrc").write_text("orig")
+    headers = {"content-disposition": 'attachment; filename=".bashrc"'}
+    with pytest.raises(SystemExit):
+        handle_download(
+            _FakeResponse(headers=headers), "https://example.com/f", quiet=True
+        )
+    assert (tmp_path / ".bashrc").read_text() == "orig"
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".bashrc"]
+
+
+def test_download_writes_new_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    headers = {"content-disposition": 'attachment; filename="file.zip"'}
+    handle_download(_FakeResponse(headers=headers), "https://example.com/f", quiet=True)
+    assert (tmp_path / "file.zip").read_bytes() == b"payload"
+
+
+def test_download_output_does_not_overwrite_either(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "file.zip").write_text("orig")
+    with pytest.raises(SystemExit):
+        handle_download(
+            _FakeResponse(), "https://example.com/f", output_path="file.zip", quiet=True
+        )
+    assert (tmp_path / "file.zip").read_text() == "orig"
+
+
+def test_download_overwrite_replaces_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "file.zip").write_text("orig")
+    headers = {"content-disposition": 'attachment; filename="file.zip"'}
+    handle_download(
+        _FakeResponse(headers=headers),
+        "https://example.com/f",
+        quiet=True,
+        overwrite=True,
+    )
+    assert (tmp_path / "file.zip").read_bytes() == b"payload"

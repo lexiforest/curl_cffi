@@ -63,7 +63,9 @@ def _execute_request(
     if args.download:
         if not args.quiet:
             print_output(response, method, url, headers, None, "h")
-        handle_download(response, url, args.output, quiet=args.quiet)
+        handle_download(
+            response, url, args.output, quiet=args.quiet, overwrite=args.overwrite
+        )
     else:
         request_body = None
         if json_body is not None:
