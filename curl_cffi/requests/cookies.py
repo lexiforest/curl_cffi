@@ -21,6 +21,10 @@ from .errors import CookieConflict, RequestsError
 CookieTypes = Union["Cookies", CookieJar, dict[str, str], list[tuple[str, str]]]
 
 
+def _decode_cookie_bytes(value: Union[str, bytes]) -> str:
+    return value.decode("latin-1") if isinstance(value, bytes) else value
+
+
 @dataclass
 class CurlMorsel:
     name: str
@@ -81,16 +85,19 @@ class CurlMorsel:
                 self.path,
                 self.dump_bool(self.secure),
                 str(self.expires),
-                self.name,
-                self.value,
+                _decode_cookie_bytes(self.name),
+                _decode_cookie_bytes(self.value),
             ]
         )
 
     @classmethod
     def from_cookiejar_cookie(cls, cookie: Cookie):
+        value = (
+            _decode_cookie_bytes(cookie.value) if cookie.value is not None else ""
+        )
         return cls(
-            name=cookie.name,
-            value=cookie.value or "",
+            name=_decode_cookie_bytes(cookie.name),
+            value=value,
             hostname=cookie.domain,
             subdomains=cookie.domain_specified,
             path=cookie.path,
@@ -235,11 +242,18 @@ class Cookies(MutableMapping[str, str]):
         self.jar.clear_expired_cookies()
 
     def set(
-        self, name: str, value: str, domain: str = "", path: str = "/", secure=False
+        self,
+        name: str,
+        value: Union[str, bytes],
+        domain: str = "",
+        path: str = "/",
+        secure=False,
     ) -> None:
         """
         Set a cookie value by name. May optionally include domain and path.
         """
+        name = _decode_cookie_bytes(name)
+        value = _decode_cookie_bytes(value)
         # https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
         if name.startswith("__Secure-") and secure is False:
             warnings.warn(
