@@ -19,6 +19,7 @@ from curl_cffi.requests.exceptions import (
     CertificateVerifyError,
     ConnectionError,
     HTTPError,
+    ImpersonateError,
     TooManyRedirects,
     UnrewindableBodyError,
 )
@@ -1503,3 +1504,13 @@ def test_session_auto_raise_for_status_disabled(server):
     r = s.get(str(server.url.copy_with(path="/status/404")))
     assert r.status_code == 404
     # Should not raise an exception
+
+
+def test_failed_setup_does_not_leak_into_next_request(server):
+    s = requests.Session(impersonate=None)
+    url = str(server.url.copy_with(path="/echo_headers"))
+    with pytest.raises(ImpersonateError):
+        # raises after the request's auth and headers have been applied
+        s.get(url, auth=("svc", "pw"), impersonate="chrome999")
+    r = s.get(url)
+    assert "Authorization" not in r.json()

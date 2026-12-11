@@ -173,3 +173,14 @@ def test_session_accepts_timedelta_cache_shorthand():
 def test_session_does_not_expose_cache_attribute():
     with Session() as session:
         assert not hasattr(session, "cache")
+
+
+def test_cache_hit_does_not_leak_headers(server, tmp_path):
+    cache = FileCacheBackend(expires=timedelta(seconds=60), path=tmp_path)
+    s = Session(cache=cache, impersonate=None)
+    url = str(server.url.copy_with(path="/echo_headers"))
+    headers = {"Authorization": "Bearer VICTIM"}
+    s.get(url, headers=headers)
+    s.get(url, headers=headers)  # served from the cache
+    r = s.get(str(server.url.copy_with(path="/echo_headers", query=b"fresh=1")))
+    assert "Authorization" not in r.json()

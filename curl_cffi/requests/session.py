@@ -981,6 +981,8 @@ class Session(BaseSession[R]):
                     self._cookies.update(cached_response.cookies)
                 if self.raise_for_status:
                     cached_response.raise_for_status()
+                # returns before perform(), so free the lists it attached
+                c.clean_handles_and_buffers()
                 c.reset()
                 return cast(R, cached_response)
 
@@ -1138,11 +1140,18 @@ class Session(BaseSession[R]):
                     discard_cookies=discard_cookies,
                 )
             except RequestException:
+                # don't carry a half-configured handle into the next request
+                self.curl.clean_handles_and_buffers()
+                self.curl.reset()
                 if attempt == strategy.count:
                     raise
                 delay = self._retry_delay(attempt + 1)
                 if delay:
                     time.sleep(delay)
+            except BaseException:
+                self.curl.clean_handles_and_buffers()
+                self.curl.reset()
+                raise
 
     def head(self, url: str, **kwargs: Unpack[RequestParams]) -> R:
         return self.request(method="HEAD", url=url, **kwargs)
