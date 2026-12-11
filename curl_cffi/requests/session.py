@@ -100,6 +100,7 @@ if TYPE_CHECKING:
         base_url: Optional[str]
         params: Optional[dict]
         verify: bool
+        proxy_verify: Optional[Union[bool, str]]
         timeout: Union[float, tuple[float, float]]
         trust_env: bool
         allow_redirects: Union[bool, CurlFollow, str]
@@ -141,6 +142,7 @@ if TYPE_CHECKING:
         proxy: Optional[str]
         proxy_auth: Optional[tuple[str, str]]
         verify: Optional[bool]
+        proxy_verify: Optional[Union[bool, str]]
         referer: Optional[str]
         accept_encoding: Optional[str]
         content_callback: Optional[Callable]
@@ -236,6 +238,7 @@ class BaseSession(Generic[R]):
         base_url: Optional[str] = None,
         params: Optional[dict[str, object]] = None,
         verify: bool = True,
+        proxy_verify: Optional[Union[bool, str]] = None,
         timeout: Union[float, tuple[float, float]] = 30,
         trust_env: bool = True,
         allow_redirects: Union[bool, CurlFollow, str] = True,
@@ -267,6 +270,7 @@ class BaseSession(Generic[R]):
         self.base_url = base_url
         self.params = params
         self.verify = verify
+        self.proxy_verify = proxy_verify
         self.timeout = timeout
         self.trust_env = trust_env
         self.allow_redirects = allow_redirects
@@ -535,7 +539,12 @@ class Session(BaseSession[R]):
             proxy_auth: HTTP basic auth for proxy, a tuple of (username, password).
             base_url: absolute url to use as base for relative urls.
             params: query string for the session.
-            verify: whether to verify https certs.
+            verify: whether to verify https certs, or a path to the CA bundle
+                used to verify the destination.
+            proxy_verify: whether to verify the HTTPS proxy, or a path to the CA
+                bundle used to verify the proxy. Kept separate from ``verify``,
+                so a private CA for the proxy cannot authenticate the
+                destination.
             timeout: how many seconds to wait before giving up.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
@@ -891,6 +900,7 @@ class Session(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable[..., object]] = None,
@@ -947,6 +957,7 @@ class Session(BaseSession[R]):
             proxy_auth=proxy_auth or self.proxy_auth,
             trust_env=self.trust_env,
             verify_list=[self.verify, verify],
+            proxy_verify_list=[self.proxy_verify, proxy_verify],
             referer=referer,
             accept_encoding=accept_encoding,
             content_callback=content_callback,
@@ -1057,6 +1068,7 @@ class Session(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable] = None,
@@ -1117,6 +1129,7 @@ class Session(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth,
                     verify=verify,
+                    proxy_verify=proxy_verify,
                     referer=referer,
                     accept_encoding=accept_encoding,
                     content_callback=content_callback,
@@ -1216,7 +1229,11 @@ class AsyncSession(BaseSession[R]):
             proxy_auth: HTTP basic auth for proxy, a tuple of (username, password).
             base_url: absolute url to use for relative urls.
             params: query string for the session.
-            verify: whether to verify https certs.
+            verify: whether to verify https certs, or a path to the CA bundle
+                used to verify the destination.
+            proxy_verify: whether to verify the HTTPS proxy, or a path to the
+                CA bundle used to verify the proxy. Kept separate from
+                ``verify``.
             timeout: how many seconds to wait before giving up.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
@@ -1582,6 +1599,7 @@ class AsyncSession(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth or self.proxy_auth,
                     verify_list=[self.verify, verify],
+                    proxy_verify_list=[self.proxy_verify, None],
                     referer=referer,
                     accept_encoding=accept_encoding,
                     impersonate=impersonate or self.impersonate,
@@ -1697,6 +1715,7 @@ class AsyncSession(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable] = None,
@@ -1754,6 +1773,7 @@ class AsyncSession(BaseSession[R]):
                 proxy_auth=proxy_auth or self.proxy_auth,
                 trust_env=self.trust_env,
                 verify_list=[self.verify, verify],
+                proxy_verify_list=[self.proxy_verify, proxy_verify],
                 referer=referer,
                 accept_encoding=accept_encoding,
                 content_callback=content_callback,
@@ -1864,6 +1884,7 @@ class AsyncSession(BaseSession[R]):
         proxy: Optional[str] = None,
         proxy_auth: Optional[tuple[str, str]] = None,
         verify: Optional[bool] = None,
+        proxy_verify: Optional[Union[bool, str]] = None,
         referer: Optional[str] = None,
         accept_encoding: Optional[str] = "gzip, deflate, br",
         content_callback: Optional[Callable[..., Any]] = None,
@@ -1924,6 +1945,7 @@ class AsyncSession(BaseSession[R]):
                     proxy=proxy,
                     proxy_auth=proxy_auth,
                     verify=verify,
+                    proxy_verify=proxy_verify,
                     referer=referer,
                     accept_encoding=accept_encoding,
                     content_callback=content_callback,

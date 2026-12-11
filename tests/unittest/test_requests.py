@@ -17,6 +17,7 @@ from curl_cffi.const import CurlECode, CurlInfo
 from curl_cffi.requests.errors import SessionClosed
 from curl_cffi.requests.exceptions import (
     CertificateVerifyError,
+    RequestException,
     ConnectionError,
     HTTPError,
     ImpersonateError,
@@ -1514,3 +1515,65 @@ def test_failed_setup_does_not_leak_into_next_request(server):
         s.get(url, auth=("svc", "pw"), impersonate="chrome999")
     r = s.get(url)
     assert "Authorization" not in r.json()
+
+
+class _RecordingCurl(Curl):
+    def __init__(self):
+        super().__init__()
+        self.setopts: list[tuple[int, object]] = []
+
+    def setopt(self, option, value):
+        self.setopts.append((option, value))
+        return super().setopt(option, value)
+
+    def opts(self, option):
+        return [value for opt, value in self.setopts if opt == option]
+
+
+def _set_options(**kwargs):
+    from curl_cffi.requests.utils import set_curl_options
+
+    args: dict = {
+        "params_list": [None, None],
+        "headers_list": [None, None],
+        "cookies_list": [None, None],
+        "proxies_list": [None, None],
+        "verify_list": [None, None],
+        "proxy_verify_list": [None, None],
+    }
+    args.update(kwargs)
+    c = _RecordingCurl()
+    try:
+        set_curl_options(c, "GET", "https://example.com/", **args)
+    finally:
+        c.close()
+    return c
+
+
+def test_verify_does_not_leak_into_the_proxy_trust_store():
+    c = _set_options(verify_list=["dest.pem", None])
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == []
+
+
+def test_proxy_verify_sets_only_the_proxy_ca():
+    c = _set_options(
+        verify_list=["dest.pem", None], proxy_verify_list=[None, "proxy.pem"]
+    )
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]
+
+
+def test_proxy_verify_false_disables_proxy_verification():
+    c = _set_options(proxy_verify_list=[None, False])
+    assert c.opts(CurlOpt.PROXY_SSL_VERIFYPEER) == [0]
+    assert c.opts(CurlOpt.PROXY_SSL_VERIFYHOST) == [0]
+
+
+def test_session_proxy_verify_is_used():
+    curl = _RecordingCurl()
+    s = requests.Session(curl=curl, verify="dest.pem", proxy_verify="proxy.pem")
+    with pytest.raises(RequestException):
+        s.get("http://127.0.0.1:1/")
+    assert curl.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert curl.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]

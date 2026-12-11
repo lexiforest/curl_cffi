@@ -636,6 +636,7 @@ def set_curl_options(
     proxy_auth: Optional[tuple[str, str]] = None,
     trust_env: bool = True,
     verify_list: list[Union[bool, str, None]] = [],  # noqa: B006
+    proxy_verify_list: list[Union[bool, str, None]] = [],  # noqa: B006
     referer: Optional[str] = None,
     accept_encoding: Optional[str] = "gzip, deflate, br, zstd",
     content_callback: Optional[Callable[..., object]] = None,
@@ -936,12 +937,22 @@ def set_curl_options(
     # cert for this single request
     if isinstance(verify, str):
         c.setopt(CurlOpt.CAINFO, verify)
-        c.setopt(CurlOpt.PROXY_CAINFO, verify)
 
     # cert for the session
     if verify in (None, True) and isinstance(base_verify, str):
         c.setopt(CurlOpt.CAINFO, base_verify)
-        c.setopt(CurlOpt.PROXY_CAINFO, base_verify)
+
+    # proxy verify, kept separate from the destination trust above: a CA that is
+    # trusted to authenticate the proxy must not be able to authenticate the
+    # destination, or a compromised HTTPS proxy could forge any destination.
+    base_proxy_verify, proxy_verify = proxy_verify_list or (None, None)
+    if proxy_verify is False or (proxy_verify is None and base_proxy_verify is False):
+        c.setopt(CurlOpt.PROXY_SSL_VERIFYPEER, 0)
+        c.setopt(CurlOpt.PROXY_SSL_VERIFYHOST, 0)
+    elif isinstance(proxy_verify, str):
+        c.setopt(CurlOpt.PROXY_CAINFO, proxy_verify)
+    elif proxy_verify in (None, True) and isinstance(base_proxy_verify, str):
+        c.setopt(CurlOpt.PROXY_CAINFO, base_proxy_verify)
 
     # referer
     if referer:
