@@ -18,7 +18,7 @@ from ..curl import CurlMime
 from ..utils import CurlCffiWarning, HttpVersionLiteral
 from ..fingerprints import Fingerprint, FingerprintManager, NATIVE_IMPERSONATE_TARGETS
 from .cookies import Cookies
-from .exceptions import ImpersonateError, InvalidURL
+from .exceptions import ImpersonateError, InvalidHeader, InvalidURL
 from .headers import Headers
 from .impersonate import (
     TLS_CIPHER_NAME_MAP,
@@ -44,6 +44,40 @@ HttpMethod = Literal[
 
 
 SAFE_CHARS = set("!#$%&'()*+,/:;=?@[]~")
+
+
+# Same rules as requests: names may not start with whitespace, nor contain
+# ':' or line breaks; values may not start with whitespace, nor contain line
+# breaks. NUL is rejected too, since libcurl strings are NUL-terminated.
+# Written with plain string checks instead of regexes: this runs on every
+# header of every request.
+def _validate_header_line(name: str, value: str) -> None:
+    """Reject header names and values that would inject extra header lines."""
+    if (
+        not name
+        or name[0].isspace()
+        or ":" in name
+        or "\r" in name
+        or "\n" in name
+        or "\0" in name
+    ):
+        raise InvalidHeader(
+            "Invalid leading whitespace, reserved character(s), or return "
+            f"character(s) in header name: {name!r}"
+        )
+    if value and (
+        value[0].isspace() or "\r" in value or "\n" in value or "\0" in value
+    ):
+        raise InvalidHeader(
+            "Invalid leading whitespace, reserved character(s), or return "
+            f"character(s) in header value: {value!r}"
+        )
+
+
+def _validate_no_crlf(value: str, what: str) -> None:
+    """Reject values written verbatim onto the request line or header block."""
+    if "\r" in value or "\n" in value or "\0" in value:
+        raise InvalidHeader(f"Invalid return character(s) in {what}: {value!r}")
 
 
 @final
@@ -626,6 +660,7 @@ def set_curl_options(
     c = curl
 
     method = method.upper()  # type: ignore
+    _validate_no_crlf(method, "method")
 
     # content/data/body/json
     body_data = content if content is not None else data
@@ -712,6 +747,9 @@ def set_curl_options(
     encoding = headers.encoding if isinstance(headers, Headers) else None
     h = Headers(base_headers, encoding=encoding)
     h.update(headers)
+    for name, value in h.multi_items():
+        # None means "drop this header", which writes no value at all
+        _validate_header_line(name, value or "")
 
     # set the uploading size if it's known
     if stream_reader is not None:
@@ -907,6 +945,7 @@ def set_curl_options(
 
     # referer
     if referer:
+        _validate_no_crlf(referer, "referer")
         c.setopt(CurlOpt.REFERER, referer.encode())
 
     # accept_encoding

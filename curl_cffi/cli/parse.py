@@ -67,6 +67,8 @@ def parse_request_items(items: list[str]) -> ParsedItems:
             result.files.append(("file", filepath))
         elif ":" in item:
             key, _, value = item.partition(":")
+            # "Header: value" -> leading space is not part of the value
+            value = value.lstrip()
             if value:
                 result.headers[key] = value
             else:

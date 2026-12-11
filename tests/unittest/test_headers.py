@@ -2,7 +2,9 @@ from collections import UserList
 
 import pytest
 
+from curl_cffi import requests
 from curl_cffi.requests import Headers
+from curl_cffi.requests.exceptions import InvalidHeader
 from curl_cffi.requests.utils import update_header_line
 
 
@@ -95,3 +97,35 @@ def test_wrapped_headers_change_encoding():
     headers = Headers({"foo": "bar"}, encoding="utf-8")
     wrapped_headers = Headers(headers, encoding="ascii")
     assert wrapped_headers.encoding == "ascii"
+
+
+INJECTED = "req-1\r\n\r\nPOST /admin HTTP/1.1\r\nHost: internal\r\nContent-Length: 0"
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"headers": {"X-Request-Id": INJECTED}},
+        {"headers": {"X-Request-Id": "a\nb"}},
+        {"headers": {"X-Request-Id": "a\x00b"}},
+        {"headers": {"X-Bad\r\n\r\nPOST /admin HTTP/1.1\r\nX-Pad": "1"}},
+        {"headers": {"X-Bad:name": "1"}},
+        {"referer": INJECTED},
+    ],
+)
+def test_reject_header_injection(kwargs):
+    with pytest.raises(InvalidHeader):
+        requests.get("http://127.0.0.1:1/", **kwargs)
+
+
+def test_reject_newline_in_method():
+    with pytest.raises(InvalidHeader):
+        requests.request("GET\r\n\r\nPOST /admin HTTP/1.1", "http://127.0.0.1:1/")
+
+
+def test_normal_headers_still_accepted(server):
+    r = requests.get(
+        str(server.url.copy_with(path="/echo_headers")),
+        headers={"X-Rid": "a b\tc", "X-Empty": ""},
+    )
+    assert r.json()["X-rid"] == ["a b\tc"]
