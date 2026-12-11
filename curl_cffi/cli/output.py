@@ -215,7 +215,7 @@ def handle_download(
             output_path = cd.split("filename=")[1].strip('"').strip("'")
         else:
             output_path = url.rstrip("/").split("/")[-1] or "download"
-    output_path = _sanitize_filename(output_path)
+        output_path = _sanitize_filename(output_path)
 
     content = response.content
     total = len(content)

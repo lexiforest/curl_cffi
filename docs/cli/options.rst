@@ -65,9 +65,10 @@ Download
 --------
 
 Downloads display a progress bar with transfer speed when ``rich`` is installed.
-Without ``rich``, the download is written with plain text output. Filenames are
-automatically sanitized to remove unsafe characters. Use ``--quiet`` to suppress
-the response headers, progress, and completion message.
+Without ``rich``, the download is written with plain text output. Filenames
+derived from ``Content-Disposition`` or the URL are sanitized to remove unsafe
+characters; a path passed with ``--output`` is used as given. Use ``--quiet`` to
+suppress the response headers, progress, and completion message.
 
 .. list-table::
    :widths: 25 75

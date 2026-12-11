@@ -98,6 +98,19 @@ def test_download_writes_new_file(tmp_path, monkeypatch):
     assert (tmp_path / "file.zip").read_bytes() == b"payload"
 
 
+@pytest.mark.parametrize("absolute", [True, False])
+def test_download_output_keeps_directories(tmp_path, monkeypatch, absolute):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sub").mkdir()
+    target = tmp_path / "sub" / "x.html"
+    output_path = str(target) if absolute else "sub/x.html"
+    handle_download(
+        _FakeResponse(), "https://example.com/f", output_path=output_path, quiet=True
+    )
+    assert target.read_bytes() == b"payload"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["sub"]
+
+
 def test_download_output_does_not_overwrite_either(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "file.zip").write_text("orig")
