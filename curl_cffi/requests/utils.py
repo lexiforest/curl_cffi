@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, Optional, Union, cast, fi
 from urllib.parse import ParseResult, parse_qsl, quote, urlencode, urljoin, urlparse
 
 from ..const import CurlFollow, CurlHttpVersion, CurlOpt, CurlSslVersion
-from ..curl import CurlMime
+from ..curl import DEFAULT_CACERT, DEFAULT_CACERT_NO_ENV, CurlMime
 from ..utils import CurlCffiWarning, HttpVersionLiteral
 from ..fingerprints import Fingerprint, FingerprintManager, NATIVE_IMPERSONATE_TARGETS
 from .cookies import Cookies
@@ -939,7 +939,7 @@ def set_curl_options(
         c.setopt(CurlOpt.CAINFO, verify)
 
     # cert for the session
-    if verify in (None, True) and isinstance(base_verify, str):
+    elif verify in (None, True) and isinstance(base_verify, str):
         c.setopt(CurlOpt.CAINFO, base_verify)
 
     # proxy verify, kept separate from the destination trust above: a CA that is
@@ -953,6 +953,12 @@ def set_curl_options(
         c.setopt(CurlOpt.PROXY_CAINFO, proxy_verify)
     elif proxy_verify in (None, True) and isinstance(base_proxy_verify, str):
         c.setopt(CurlOpt.PROXY_CAINFO, base_proxy_verify)
+
+    # default cert of the curl handle may be read from environment variables,
+    # cert passed to the handle explicitly is kept
+    elif not trust_env and not disable_verify and c._cacert == DEFAULT_CACERT:  # type: ignore
+        c.setopt(CurlOpt.CAINFO, DEFAULT_CACERT_NO_ENV)
+        c.setopt(CurlOpt.PROXY_CAINFO, DEFAULT_CACERT_NO_ENV)
 
     # referer
     if referer:

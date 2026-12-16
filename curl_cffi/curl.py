@@ -28,23 +28,27 @@ from .const import (
 from .utils import CurlCffiWarning
 
 
-def _default_cacert() -> str:
+def _default_cacert(trust_env: bool = True) -> str:
     # 1. Explicit env var overrides
-    for env_var in ("SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"):
-        path = os.environ.get(env_var)
-        if path and os.path.exists(path):
-            return path
+    if trust_env:
+        for env_var in ("SSL_CERT_FILE", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"):
+            path = os.environ.get(env_var)
+            if path and os.path.exists(path):
+                return path
 
-    # 2. Python's CA bundle
+    # 2. Python's CA bundle, `cafile` is overridden by SSL_CERT_FILE
     defaults = ssl.get_default_verify_paths()
-    if defaults.cafile and os.path.exists(defaults.cafile):
-        return defaults.cafile
+    cafile = defaults.cafile if trust_env else defaults.openssl_cafile
+    if cafile and os.path.exists(cafile):
+        return cafile
 
     # 3. Fallback to certifi
     return certifi.where()
 
 
 DEFAULT_CACERT = _default_cacert()
+# Used instead of DEFAULT_CACERT by sessions with trust_env=False
+DEFAULT_CACERT_NO_ENV = _default_cacert(trust_env=False)
 REASON_PHRASE_RE = re.compile(rb"HTTP/\d\.\d [0-9]{3} (.*)")
 STATUS_LINE_RE = re.compile(rb"HTTP/(\d\.\d) ([0-9]{3}) (.*)")
 
