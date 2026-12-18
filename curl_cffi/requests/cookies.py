@@ -22,7 +22,7 @@ CookieTypes = Union["Cookies", CookieJar, dict[str, str], list[tuple[str, str]]]
 
 
 def _decode_cookie_bytes(value: Union[str, bytes]) -> str:
-    return value.decode("latin-1") if isinstance(value, bytes) else value
+    return value.decode("utf-8", "surrogateescape") if isinstance(value, bytes) else value
 
 
 @dataclass
@@ -54,7 +54,7 @@ class CurlMorsel:
             expires,
             name,
             value,
-        ) = set_cookie_line.decode().split("\t")
+        ) = set_cookie_line.decode("utf-8", "surrogateescape").split("\t")
         if hostname and hostname[0] == "#":
             http_only = True
             # e.g. #HttpOnly_postman-echo.com
