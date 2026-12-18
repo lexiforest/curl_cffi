@@ -1,4 +1,3 @@
-import asyncio
 import json
 import random
 import sys
@@ -109,12 +108,8 @@ def _streaming_response(chunks):
     return response
 
 
-async def _collect_async(response, delimiter):
-    return [line async for line in response.aiter_lines(delimiter=delimiter)]
-
-
 @pytest.mark.parametrize("delimiter", [None, b"\n", b",", b"\r\n", b"<->"])
-def test_iter_lines_do_not_depend_on_chunks(delimiter):
+async def test_iter_lines_do_not_depend_on_chunks(delimiter):
     rng = random.Random(0)
     alphabet = b"ab\r\n,<->"
     for _ in range(300):
@@ -123,7 +118,8 @@ def test_iter_lines_do_not_depend_on_chunks(delimiter):
         chunks = _random_chunks(body, rng)
         response = _streaming_response(chunks)
         assert list(response.iter_lines(delimiter=delimiter)) == expected, chunks
-        assert asyncio.run(_collect_async(response, delimiter)) == expected, chunks
+        lines = [line async for line in response.aiter_lines(delimiter=delimiter)]
+        assert lines == expected, chunks
 
 
 @pytest.mark.parametrize(
