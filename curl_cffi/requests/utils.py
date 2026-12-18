@@ -942,6 +942,11 @@ def set_curl_options(
     elif verify in (None, True) and isinstance(base_verify, str):
         c.setopt(CurlOpt.CAINFO, base_verify)
 
+    # default cert of the curl handle may be read from environment variables,
+    # cert passed to the handle explicitly is kept
+    elif not trust_env and not disable_verify and c._cacert == DEFAULT_CACERT:  # type: ignore
+        c.setopt(CurlOpt.CAINFO, DEFAULT_CACERT_NO_ENV)
+
     # proxy verify, kept separate from the destination trust above: a CA that is
     # trusted to authenticate the proxy must not be able to authenticate the
     # destination, or a compromised HTTPS proxy could forge any destination.
@@ -953,11 +958,7 @@ def set_curl_options(
         c.setopt(CurlOpt.PROXY_CAINFO, proxy_verify)
     elif proxy_verify in (None, True) and isinstance(base_proxy_verify, str):
         c.setopt(CurlOpt.PROXY_CAINFO, base_proxy_verify)
-
-    # default cert of the curl handle may be read from environment variables,
-    # cert passed to the handle explicitly is kept
-    elif not trust_env and not disable_verify and c._cacert == DEFAULT_CACERT:  # type: ignore
-        c.setopt(CurlOpt.CAINFO, DEFAULT_CACERT_NO_ENV)
+    elif not trust_env and c._cacert == DEFAULT_CACERT:  # type: ignore
         c.setopt(CurlOpt.PROXY_CAINFO, DEFAULT_CACERT_NO_ENV)
 
     # referer
