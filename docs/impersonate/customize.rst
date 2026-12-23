@@ -110,8 +110,14 @@ For example, to customize regular HTTP header ordering:
 .. code-block:: python
 
    extra_fp = {
-       "header_order": "User-Agent,Host,Connection"
+       "header_order": "User-Agent,Host,Connection",
+       "redirect_header_order": "Host,User-Agent,Connection",
    }
+
+Both ``Fingerprint`` and ``extra_fp`` accept ``redirect_header_order``. This order
+applies on followed redirects only when the outgoing request includes
+``Sec-Fetch-Mode: navigate``. Requests with a different or missing mode keep
+their usual header order.
 
 
 Using CURLOPTs

@@ -374,6 +374,8 @@ def set_extra_fp(curl: Curl, fp: ExtraFingerprints):
         curl.setopt(CurlOpt.HTTP2_NO_PRIORITY, fp.http2_no_priority)
     if fp.header_order:
         curl.setopt(CurlOpt.HTTPHEADER_ORDER, fp.header_order)
+    if fp.redirect_header_order:
+        curl.setopt(CurlOpt.HTTPHEADER_ORDER_REDIRECTED, fp.redirect_header_order)
     if fp.form_boundary is not None:
         curl.setopt(CurlOpt.FORM_BOUNDARY, fp.form_boundary)
     if fp.split_cookies is not None:
@@ -531,6 +533,10 @@ def _apply_fingerprint(
 
     if fingerprint.header_order:
         curl.setopt(CurlOpt.HTTPHEADER_ORDER, fingerprint.header_order)
+    if fingerprint.redirect_header_order:
+        curl.setopt(
+            CurlOpt.HTTPHEADER_ORDER_REDIRECTED, fingerprint.redirect_header_order
+        )
     curl.setopt(CurlOpt.SPLIT_COOKIES, int(fingerprint.split_cookies))
     if fingerprint.form_boundary:
         curl.setopt(CurlOpt.FORM_BOUNDARY, fingerprint.form_boundary)
