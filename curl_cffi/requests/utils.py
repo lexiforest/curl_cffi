@@ -926,6 +926,14 @@ def set_curl_options(
             c.setopt(CurlOpt.PROXY, "")
         c.setopt(CurlOpt.NOPROXY, "")
 
+    # The handle's default CA may come from the environment. Keep a custom
+    # handle CA, and use the fallback independently for each TLS connection.
+    fallback_ca = None
+    if not trust_env:
+        fallback_ca = c._cacert
+        if fallback_ca == DEFAULT_CACERT:
+            fallback_ca = DEFAULT_CACERT_NO_ENV
+
     # verify
     base_verify, verify = verify_list
     disable_verify = verify is False or not base_verify and verify is None
@@ -941,6 +949,8 @@ def set_curl_options(
     # cert for the session
     elif verify in (None, True) and isinstance(base_verify, str):
         c.setopt(CurlOpt.CAINFO, base_verify)
+    elif not disable_verify and fallback_ca is not None:
+        c.setopt(CurlOpt.CAINFO, fallback_ca)
 
     # proxy verify, kept separate from the destination trust above: a CA that is
     # trusted to authenticate the proxy must not be able to authenticate the
@@ -953,12 +963,8 @@ def set_curl_options(
         c.setopt(CurlOpt.PROXY_CAINFO, proxy_verify)
     elif proxy_verify in (None, True) and isinstance(base_proxy_verify, str):
         c.setopt(CurlOpt.PROXY_CAINFO, base_proxy_verify)
-
-    # default cert of the curl handle may be read from environment variables,
-    # cert passed to the handle explicitly is kept
-    elif not trust_env and not disable_verify and c._cacert == DEFAULT_CACERT:  # type: ignore
-        c.setopt(CurlOpt.CAINFO, DEFAULT_CACERT_NO_ENV)
-        c.setopt(CurlOpt.PROXY_CAINFO, DEFAULT_CACERT_NO_ENV)
+    elif fallback_ca is not None:
+        c.setopt(CurlOpt.PROXY_CAINFO, fallback_ca)
 
     # referer
     if referer:

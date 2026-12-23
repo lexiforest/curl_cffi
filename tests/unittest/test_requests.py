@@ -1176,7 +1176,13 @@ def test_env_cacert_is_used_by_default(env_cacert, https_localhost_url):
     assert r.status_code == 200
 
 
-def test_trust_env_false_ignores_env_cacert(env_cacert, https_localhost_url):
+@pytest.mark.parametrize(
+    "env_var", ["SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"]
+)
+def test_trust_env_false_ignores_env_cacert(
+    env_var, env_cacert, https_localhost_url, monkeypatch
+):
+    monkeypatch.setenv(env_var, env_cacert)
     with pytest.raises(CertificateVerifyError):
         requests.Session(trust_env=False).get(https_localhost_url)
 
@@ -1584,6 +1590,20 @@ def test_proxy_verify_sets_only_the_proxy_ca():
         verify_list=["dest.pem", None], proxy_verify_list=[None, "proxy.pem"]
     )
     assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]
+
+
+def test_trust_env_false_selects_destination_and_proxy_ca_independently():
+    from curl_cffi.curl import DEFAULT_CACERT_NO_ENV
+
+    c = _set_options(trust_env=False, verify_list=[None, "dest.pem"])
+    assert c.opts(CurlOpt.CAINFO) == ["dest.pem"]
+    assert c.opts(CurlOpt.PROXY_CAINFO) == [DEFAULT_CACERT_NO_ENV]
+
+    c = _set_options(
+        trust_env=False, verify_list=[True, None], proxy_verify_list=[None, "proxy.pem"]
+    )
+    assert c.opts(CurlOpt.CAINFO) == [DEFAULT_CACERT_NO_ENV]
     assert c.opts(CurlOpt.PROXY_CAINFO) == ["proxy.pem"]
 
 

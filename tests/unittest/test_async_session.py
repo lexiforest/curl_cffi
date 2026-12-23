@@ -993,6 +993,14 @@ async def test_trust_env_false_ignores_env_cacert(env_cacert, https_localhost_ur
             await s.get(https_localhost_url)
 
 
+async def test_trust_env_false_keeps_request_verify_cacert(
+    env_cacert, https_localhost_url
+):
+    async with AsyncSession(trust_env=False) as s:
+        r = await s.get(https_localhost_url, verify=env_cacert)
+        assert r.status_code == 200
+
+
 async def test_trust_env_false_keeps_async_curl_cacert(
     ca_cert_pem_file, https_localhost_url
 ):
