@@ -348,6 +348,12 @@ def set_perk_options(curl: Curl, perk: str):
     curl.setopt(CurlOpt.QUIC_TRANSPORT_PARAMETERS, quic_transport_parameters)
 
 
+def _set_http3_tls_signature_hashes(curl: Curl, hashes: list[str]) -> None:
+    if not isinstance(hashes, list):
+        raise TypeError("http3_tls_signature_hashes must be a list of algorithm names")
+    curl.setopt(CurlOpt.HTTP3_SIG_HASH_ALGS, ":".join(hashes))
+
+
 def set_extra_fp(curl: Curl, fp: ExtraFingerprints):
     if fp.tls_signature_algorithms:
         curl.setopt(CurlOpt.SSL_SIG_HASH_ALGS, ",".join(fp.tls_signature_algorithms))
@@ -381,7 +387,19 @@ def set_extra_fp(curl: Curl, fp: ExtraFingerprints):
     if fp.split_cookies is not None:
         curl.setopt(CurlOpt.SPLIT_COOKIES, fp.split_cookies)
     if fp.http3_sig_hash_algs is not None:
+        if fp.http3_tls_signature_hashes is not None:
+            raise TypeError(
+                "Cannot specify both http3_tls_signature_hashes and http3_sig_hash_algs"
+            )
+        warnings.warn(
+            "http3_sig_hash_algs is deprecated. Use http3_tls_signature_hashes "
+            "with a list of algorithm names instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         curl.setopt(CurlOpt.HTTP3_SIG_HASH_ALGS, fp.http3_sig_hash_algs)
+    elif fp.http3_tls_signature_hashes:
+        _set_http3_tls_signature_hashes(curl, fp.http3_tls_signature_hashes)
     if fp.http3_tls_extension_order is not None:
         curl.setopt(CurlOpt.HTTP3_TLS_EXTENSION_ORDER, fp.http3_tls_extension_order)
     if fp.quic_initial_packet_number is not None:
@@ -549,6 +567,8 @@ def _apply_fingerprint(
             CurlOpt.HTTP3_PSEUDO_HEADERS_ORDER,
             fingerprint.http3_pseudo_headers_order.replace(",", ""),
         )
+    if fingerprint.http3_tls_signature_hashes:
+        _set_http3_tls_signature_hashes(curl, fingerprint.http3_tls_signature_hashes)
     if fingerprint.http3_tls_extension_order:
         curl.setopt(
             CurlOpt.HTTP3_TLS_EXTENSION_ORDER, fingerprint.http3_tls_extension_order

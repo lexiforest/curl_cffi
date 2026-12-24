@@ -511,6 +511,7 @@ class Fingerprint:
 
     header_lang: str = ""
     redirect_header_order: str = ""
+    http3_tls_signature_hashes: list[str] = field(default_factory=list)
 
 
 # fmt: off

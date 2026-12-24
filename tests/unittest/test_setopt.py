@@ -66,7 +66,7 @@ def test_explicit_http_version_is_not_changed_by_cached_fingerprint(monkeypatch)
     assert curl.options[CurlOpt.HTTP_VERSION] == CurlHttpVersion.V3ONLY
 
 
-def test_explicit_http3_uses_cached_extension_order(monkeypatch):
+def test_explicit_http3_uses_cached_tls_options(monkeypatch):
     curl = FakeCurl()
     http3_extension_order = "10-45-13-16-65037-51-17613-27-57-43-0"
     monkeypatch.setattr(utils, "_is_native_impersonate_target", lambda target: False)
@@ -74,6 +74,11 @@ def test_explicit_http3_uses_cached_extension_order(monkeypatch):
         utils,
         "_load_named_fingerprint",
         lambda target: Fingerprint(
+            tls_signature_hashes=["rsa_pss_rsae_sha256"],
+            http3_tls_signature_hashes=[
+                "ecdsa_secp256r1_sha256",
+                "rsa_pss_rsae_sha256",
+            ],
             tls_extension_order=("0-10-11-13-16-23-35-43-45-51-65281-5-18"),
             tls_signed_cert_timestamps=True,
             http3_tls_extension_order=http3_extension_order,
@@ -93,6 +98,10 @@ def test_explicit_http3_uses_cached_extension_order(monkeypatch):
         http_version="v3only",
     )
 
+    assert curl.options[CurlOpt.SSL_SIG_HASH_ALGS] == "rsa_pss_rsae_sha256"
+    assert curl.options[CurlOpt.HTTP3_SIG_HASH_ALGS] == (
+        "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256"
+    )
     assert curl.options[CurlOpt.HTTP3_TLS_EXTENSION_ORDER] == http3_extension_order
     assert curl.options[CurlOpt.TLS_STATUS_REQUEST] == 1
     assert curl.options[CurlOpt.TLS_SIGNED_CERT_TIMESTAMPS] == 1
@@ -173,7 +182,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
         header_order="user-agent,accept",
         split_cookies=True,
         form_boundary=True,
-        http3_sig_hash_algs="rsa_pss_rsae_sha256",
+        http3_tls_signature_hashes=["ecdsa_secp256r1_sha256", "rsa_pss_rsae_sha256"],
         http3_tls_extension_order="0-10-13",
     )
 
@@ -197,8 +206,37 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "user-agent,accept"
     assert curl.options[CurlOpt.SPLIT_COOKIES] is True
     assert curl.options[CurlOpt.FORM_BOUNDARY] is True
-    assert curl.options[CurlOpt.HTTP3_SIG_HASH_ALGS] == "rsa_pss_rsae_sha256"
+    assert curl.options[CurlOpt.HTTP3_SIG_HASH_ALGS] == (
+        "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256"
+    )
     assert curl.options[CurlOpt.HTTP3_TLS_EXTENSION_ORDER] == "0-10-13"
+
+
+def test_set_extra_fp_keeps_deprecated_http3_sig_hash_algs():
+    curl = FakeCurl()
+    algorithms = "rsa_pss_rsae_sha256:ecdsa_secp256r1_sha256"
+    with pytest.warns(DeprecationWarning, match="http3_tls_signature_hashes"):
+        utils.set_extra_fp(curl, ExtraFingerprints(http3_sig_hash_algs=algorithms))
+    assert curl.options[CurlOpt.HTTP3_SIG_HASH_ALGS] == algorithms
+
+
+def test_set_extra_fp_rejects_conflicting_http3_signature_options():
+    with pytest.raises(TypeError, match="Cannot specify both"):
+        utils.set_extra_fp(
+            FakeCurl(),
+            ExtraFingerprints(
+                http3_tls_signature_hashes=["ecdsa_secp256r1_sha256"],
+                http3_sig_hash_algs="rsa_pss_rsae_sha256",
+            ),
+        )
+
+
+def test_set_extra_fp_rejects_string_for_http3_tls_signature_hashes():
+    with pytest.raises(TypeError, match="list of algorithm names"):
+        utils.set_extra_fp(
+            FakeCurl(),
+            ExtraFingerprints(http3_tls_signature_hashes="rsa_pss_rsae_sha256"),
+        )
 
 
 def test_set_extra_fp_skips_unset_profile_defaults():
