@@ -47,6 +47,47 @@ JSON_NATIVE_ENCODINGS = {
 REDIRECT_STATI = (301, 302, 303, 307, 308)
 
 
+class _LineSplitter:
+    """Split chunks into the same lines as splitting the whole body at once."""
+
+    def __init__(self, delimiter: Optional[bytes] = None):
+        self._delimiter = delimiter or None
+        # Pieces of the unfinished line, joined once when the line ends.
+        self._pending: list[bytes] = []
+        # End of the last chunk that may start a delimiter split between chunks.
+        self._carry = b""
+        # The last chunk ended with "\r", which may be half of "\r\n".
+        self._skip_lf = False
+
+    def feed(self, chunk: bytes) -> list[bytes]:
+        if not chunk:
+            return []
+        if self._delimiter is None:
+            if self._skip_lf and chunk[:1] == b"\n":
+                chunk = chunk[1:]
+            self._skip_lf = chunk[-1:] == b"\r"
+            lines = chunk.splitlines()
+            if not chunk or chunk[-1:] in (b"\n", b"\r"):
+                lines.append(b"")
+        else:
+            lines = (self._carry + chunk).split(self._delimiter)
+            last = lines[-1]
+            cut = max(len(last) - len(self._delimiter) + 1, 0)
+            lines[-1], self._carry = last[:cut], last[cut:]
+        self._pending.append(lines[0])
+        if len(lines) == 1:
+            return []
+        lines[0] = b"".join(self._pending)
+        self._pending = [lines.pop()]
+        return lines
+
+    def flush(self) -> list[bytes]:
+        line = b"".join(self._pending) + self._carry
+        if line or (self._delimiter and self._pending):
+            return [line]
+        return []
+
+
 class Request:
     """Representing a sent request.
 
@@ -232,29 +273,17 @@ class Response:
 
     def iter_lines(self, chunk_size=None, decode_unicode=False, delimiter=None):
         """
-        iterate streaming content line by line, separated by ``\\n``.
+        iterate streaming content line by line.
 
-        Copied from: https://requests.readthedocs.io/en/latest/_modules/requests/models/
-        which is under the License: Apache 2.0
+        Lines are split on ``\\n``, ``\\r`` and ``\\r\\n``, or on ``delimiter``
+        when given, the same way however the body is chunked.
         """
-        pending = None
-
+        splitter = _LineSplitter(delimiter)
         for chunk in self.iter_content(
             chunk_size=chunk_size, decode_unicode=decode_unicode
         ):
-            if pending is not None:
-                chunk = pending + chunk
-            lines = chunk.split(delimiter) if delimiter else chunk.splitlines()
-            pending = (
-                lines.pop()
-                if lines and lines[-1] and chunk and lines[-1][-1] == chunk[-1]
-                else None
-            )
-
-            yield from lines
-
-        if pending is not None:
-            yield pending
+            yield from splitter.feed(chunk)
+        yield from splitter.flush()
 
     def iter_content(self, chunk_size=None, decode_unicode=False):
         """
@@ -337,30 +366,19 @@ class Response:
 
     async def aiter_lines(self, chunk_size=None, decode_unicode=False, delimiter=None):
         """
-        iterate streaming content line by line, separated by ``\\n``.
+        iterate streaming content line by line.
 
-        Copied from: https://requests.readthedocs.io/en/latest/_modules/requests/models/
-        which is under the License: Apache 2.0
+        Lines are split on ``\\n``, ``\\r`` and ``\\r\\n``, or on ``delimiter``
+        when given, the same way however the body is chunked.
         """
-        pending = None
-
+        splitter = _LineSplitter(delimiter)
         async for chunk in self.aiter_content(
             chunk_size=chunk_size, decode_unicode=decode_unicode
         ):
-            if pending is not None:
-                chunk = pending + chunk
-            lines = chunk.split(delimiter) if delimiter else chunk.splitlines()
-            pending = (
-                lines.pop()
-                if lines and lines[-1] and chunk and lines[-1][-1] == chunk[-1]
-                else None
-            )
-
-            for line in lines:
+            for line in splitter.feed(chunk):
                 yield line
-
-        if pending is not None:
-            yield pending
+        for line in splitter.flush():
+            yield line
 
     async def aiter_content(self, chunk_size=None, decode_unicode=False):
         """

@@ -121,6 +121,10 @@ def test_get_fingerprint_returns_native_target_copy(monkeypatch, tmp_path):
 def test_parse_fingerprints_keeps_http3_and_websocket_fields():
     payload = {
         "custom": {
+            "http3_tls_signature_hashes": [
+                "ecdsa_secp256r1_sha256",
+                "rsa_pss_rsae_sha256",
+            ],
             "http3_headers": {"User-Agent": "h3-agent"},
             "http3_header_order": "User-Agent",
             "http3_tls_supported_groups": ["X25519", "P-256"],
@@ -133,6 +137,10 @@ def test_parse_fingerprints_keeps_http3_and_websocket_fields():
 
     fingerprint = FingerprintManager._parse_fingerprints(payload)["custom"]
 
+    assert fingerprint.http3_tls_signature_hashes == [
+        "ecdsa_secp256r1_sha256",
+        "rsa_pss_rsae_sha256",
+    ]
     assert fingerprint.http3_headers == {"User-Agent": "h3-agent"}
     assert fingerprint.http3_header_order == "User-Agent"
     assert fingerprint.http3_tls_supported_groups == ["X25519", "P-256"]

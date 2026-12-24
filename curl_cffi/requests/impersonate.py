@@ -215,6 +215,8 @@ class ExtraFingerprints:
     http3_sig_hash_algs: Optional[str] = None
     http3_tls_extension_order: Optional[str] = None
     quic_initial_packet_number: Optional[int] = None
+    redirect_header_order: Optional[str] = None
+    http3_tls_signature_hashes: Optional[list[str]] = None
 
 
 class ExtraFpDict(TypedDict, total=False):
@@ -230,9 +232,11 @@ class ExtraFpDict(TypedDict, total=False):
     http2_stream_exclusive: Optional[int]
     http2_no_priority: bool
     header_order: Optional[str]
+    redirect_header_order: Optional[str]
     split_cookies: Optional[bool]
     form_boundary: Optional[bool]
     http3_sig_hash_algs: Optional[str]
+    http3_tls_signature_hashes: Optional[list[str]]
     http3_tls_extension_order: Optional[str]
     quic_initial_packet_number: Optional[int]
 

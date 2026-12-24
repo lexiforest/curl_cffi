@@ -317,7 +317,7 @@ class BaseSession(Generic[R]):
         self._share: Optional[CurlShare] = None
         # Look for requests environment configuration
         # and be compatible with cURL.
-        if self.verify is True or self.verify is None:
+        if self.trust_env and (self.verify is True or self.verify is None):
             self.verify = (
                 os.environ.get("REQUESTS_CA_BUNDLE")
                 or os.environ.get("CURL_CA_BUNDLE")
