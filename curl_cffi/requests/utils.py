@@ -665,6 +665,7 @@ def set_curl_options(
     proxy_verify_list: list[Union[bool, str, None]] = [],  # noqa: B006
     referer: Optional[str] = None,
     accept_encoding: Optional[str] = "gzip, deflate, br, zstd",
+    auto_decompress: bool = True,
     content_callback: Optional[Callable[..., object]] = None,
     impersonate: Optional[Union[BrowserTypeLiteral, str, Fingerprint]] = None,
     ja3: Optional[str] = None,
@@ -1122,5 +1123,9 @@ def set_curl_options(
     if curl_options:
         for option, setting in curl_options.items():
             c.setopt(option, setting)
+
+    if not auto_decompress:
+        # Preserve Accept-Encoding and transfer decoding (e.g. chunk framing).
+        c.setopt(CurlOpt.HTTP_CONTENT_DECODING, 0)
 
     return req, buffer, header_buffer

@@ -110,6 +110,9 @@ def request(
         verify: whether to verify https certs.
         referer: shortcut for setting referer header.
         accept_encoding: shortcut for setting accept-encoding header.
+        auto_decompress: let libcurl decode the response (default True). Set False
+            for raw-only access via raw.read(), iter_raw(), or aiter_raw().
+            In raw mode, content_callback receives encoded bytes.
         content_callback: a callback function to receive response body.
             ``def callback(chunk: bytes) -> None:``
         impersonate: which browser version or fingerprint to impersonate.

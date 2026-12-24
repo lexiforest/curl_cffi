@@ -32,6 +32,8 @@ curl-impersonate-$(VERSION)/patches: $(CURL_VERSION)
 	autoreconf -fi
 	mkdir -p ../include/curl
 	cp -R include/curl/* ../include/curl/
+	mkdir -p ../include/curl-impersonate
+	cp ../curl-impersonate-$(VERSION)/include/curl-impersonate/decompress.h ../include/curl-impersonate/
 	# Sentinel files: https://tech.davis-hansson.com/p/make/
 	cd ..
 	touch .preprocessed

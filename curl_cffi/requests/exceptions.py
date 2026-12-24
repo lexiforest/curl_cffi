@@ -131,14 +131,12 @@ class ChunkedEncodingError(RequestException):
     """The server declared chunked encoding but sent an invalid chunk. not used"""
 
 
-# not used
 class ContentDecodingError(RequestException):
-    """Failed to decode response content. not used"""
+    """Failed to decode response content."""
 
 
-# not used
 class StreamConsumedError(RequestException, TypeError):
-    """The content for this response was already consumed. not used"""
+    """The content for this response was already consumed."""
 
 
 # does not support

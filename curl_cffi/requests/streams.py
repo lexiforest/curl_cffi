@@ -5,7 +5,7 @@ import threading
 from collections import deque
 from collections.abc import AsyncIterable, Awaitable, Callable, Iterable, Iterator
 from contextlib import suppress
-from io import SEEK_END, SEEK_SET, BytesIO
+from io import SEEK_END, SEEK_SET, BytesIO, RawIOBase
 from typing import IO, TYPE_CHECKING, Any, Union, cast, final
 
 from .._wrapper import ffi, lib
@@ -519,3 +519,49 @@ class _AsyncIterableReader:
         chunk = bytes(buffer[:size])
         del buffer[:size]
         return chunk
+
+
+class _RawReader(RawIOBase):
+    """Adapt raw chunks to a buffered, file-like reader without eager reads."""
+
+    def __init__(self, chunks: Iterator[bytes], close: Callable[[], None]):
+        self._chunks = chunks
+        self._close = close
+        self._pending = memoryview(b"")
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        if not self._pending:
+            self._pending = memoryview(next(self._chunks, b""))
+        n = min(len(buffer), len(self._pending))
+        buffer[:n] = self._pending[:n]
+        self._pending = self._pending[n:]
+        return n
+
+    def close(self):
+        if not self.closed:
+            self._close()
+        super().close()
+
+
+class _AsyncRawReader:
+    """Sized reads from a single asynchronous raw body iterator."""
+
+    def __init__(self, chunks, aclose):
+        self._chunks = chunks
+        self.aclose = aclose
+        self._pending = b""
+
+    async def read(self, size: int = -1) -> bytes:
+        data = bytearray(self._pending)
+        while size < 0 or len(data) < size:
+            chunk = await anext(self._chunks, None)
+            if chunk is None:
+                break
+            data.extend(chunk)
+        if size < 0:
+            size = len(data)
+        self._pending = bytes(data[size:])
+        return bytes(data[:size])

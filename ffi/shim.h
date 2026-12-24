@@ -4,6 +4,7 @@
 #include <stdio.h>
 #define CURL_STATICLIB
 #include "curl/curl.h"
+#include <curl-impersonate/decompress.h>
 
 int _curl_easy_setopt(void* curl, int option, void* param);
 int _curl_multi_setopt(void* curlm, int option, void* param);

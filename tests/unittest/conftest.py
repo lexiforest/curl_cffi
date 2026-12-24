@@ -93,6 +93,27 @@ async def app(scope, receive, send):
         await echo_path(scope, receive, send)
     elif scope["path"].startswith("/echo_params"):
         await echo_params(scope, receive, send)
+    elif scope["path"].startswith("/gzip"):
+        import gzip
+
+        data = gzip.compress(b'{"value":42}\n', mtime=0)
+        if scope["path"] == "/gzip/bad":
+            data = data[:-4]
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [
+                    (b"content-encoding", b"gzip"),
+                    (
+                        b"x-accepted",
+                        dict(scope["headers"]).get(b"accept-encoding", b""),
+                    ),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": data[:3], "more_body": True})
+        await send({"type": "http.response.body", "body": data[3:]})
     elif scope["path"].startswith("/stream"):
         await stream(scope, receive, send)
     elif scope["path"].startswith("/large"):

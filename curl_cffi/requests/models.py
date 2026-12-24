@@ -2,6 +2,8 @@ from contextlib import suppress
 import re
 import warnings
 import weakref
+from functools import cached_property
+from io import BufferedReader, BytesIO
 from json import loads as _stdlib_loads
 from typing import Any, Optional, Union
 from collections.abc import Callable
@@ -10,9 +12,14 @@ from datetime import timedelta
 from ..curl import Curl
 from ..utils import CurlCffiWarning
 from .cookies import Cookies
-from .exceptions import HTTPError
+from .exceptions import HTTPError, StreamConsumedError
 from .headers import Headers
-from .streams import _AsyncStreamBody, _StreamBody
+from .streams import (
+    _AsyncRawReader,
+    _AsyncStreamBody,
+    _RawReader,
+    _StreamBody,
+)
 
 # Use orjson if present. orjson.loads() is faster but accepts no keyword
 # arguments, so Response.json() falls back to stdlib json when kwargs are given.
@@ -75,8 +82,9 @@ class Response:
 
     Attributes:
         url: url used in the request.
-        content: response body in bytes.
-        text: response body in str.
+        auto_decompress: whether automatic response decompression was enabled.
+        content: decoded response body in bytes, empty in raw mode.
+        text: response body as a string, empty in raw mode.
         status_code: http status code.
         reason: http response reason, such as OK, Not Found.
         ok: is status_code in [200, 400)?
@@ -105,11 +113,15 @@ class Response:
         response_size: download_size + header_size
     """
 
+    auto_decompress: bool = True
+
     def __init__(self, curl: Optional[Curl] = None, request: Optional[Request] = None):
         self.curl = curl
         self.request = request
         self.url = ""
         self.content = b""
+        self._raw_body = b""
+        self._stream_consumed = False
         self.status_code = 200
         self.reason = "OK"
         self.ok = True
@@ -155,6 +167,68 @@ class Response:
         # A stream that's dropped without being read or closed is aborted, so its
         # handle and connection are released.
         weakref.finalize(self, stream.close).atexit = False
+
+    def _check_decoded_stream(self) -> None:
+        if not self.auto_decompress:
+            raise ValueError(
+                "Decoded content is unavailable with auto_decompress=False. "
+                "Use raw.read(), iter_raw(), or aiter_raw()."
+            )
+
+    @cached_property
+    def raw(self):
+        """Read encoded bytes. Await read() for an asynchronous stream."""
+        if self.auto_decompress:
+            raise ValueError("Raw access requires auto_decompress=False")
+        if self._stream is None:
+            return BytesIO(self._raw_body)
+        if isinstance(self._stream, _AsyncStreamBody):
+            return _AsyncRawReader(self.aiter_raw(), self.aclose)
+        return BufferedReader(_RawReader(self.iter_raw(), self.close))
+
+    def _claim_raw_stream(self):
+        if self.auto_decompress:
+            raise ValueError("Raw access requires auto_decompress=False")
+        if self._stream_consumed or self._stream_closed:
+            raise StreamConsumedError("Response stream is closed or already consumed")
+        self._stream_consumed = True
+
+    def iter_raw(self, chunk_size: int | None = None):
+        """Yield encoded body bytes, without HTTP transfer framing."""
+        if chunk_size:
+            warnings.warn(
+                "chunk_size is ignored, there is no way to tell curl that.",
+                CurlCffiWarning,
+                stacklevel=2,
+            )
+        if self._stream is None:
+            if self.auto_decompress:
+                raise ValueError("Raw access requires auto_decompress=False")
+            if self._raw_body:
+                yield self._raw_body
+        else:
+            if not isinstance(self._stream, _StreamBody):
+                raise RuntimeError("Use aiter_raw() with an async stream")
+            self._claim_raw_stream()
+            yield from self._iter_stream()
+
+    async def aiter_raw(self, chunk_size: int | None = None):
+        """Asynchronously yield encoded body bytes without transfer framing."""
+        if chunk_size:
+            warnings.warn(
+                "chunk_size is ignored, there is no way to tell curl that.",
+                CurlCffiWarning,
+                stacklevel=2,
+            )
+        if self._stream is None:
+            for chunk in self.iter_raw():
+                yield chunk
+            return
+        if not isinstance(self._stream, _AsyncStreamBody):
+            raise RuntimeError("Use iter_raw() with a sync stream")
+        self._claim_raw_stream()
+        async for chunk in self._aiter_stream():
+            yield chunk
 
     @property
     def charset(self) -> str:
@@ -263,6 +337,7 @@ class Response:
         The body is read from the network as it's iterated. If you stop early,
         close the response to release the connection.
         """
+        self._check_decoded_stream()
         if chunk_size:
             warnings.warn(
                 "chunk_size is ignored, there is no way to tell curl that.",
@@ -272,9 +347,11 @@ class Response:
         if decode_unicode:
             raise NotImplementedError()
 
+        yield from self._iter_stream()
+
+    def _iter_stream(self):
         stream = self._stream
         assert isinstance(stream, _StreamBody), "stream mode is not enabled."
-
         while True:
             try:
                 chunk = stream.read()
@@ -369,6 +446,7 @@ class Response:
         The body is read from the network as it's iterated. If you stop early,
         close the response to release the connection.
         """
+        self._check_decoded_stream()
         if chunk_size:
             warnings.warn(
                 "chunk_size is ignored, there is no way to tell curl that.",
@@ -378,9 +456,12 @@ class Response:
         if decode_unicode:
             raise NotImplementedError()
 
+        async for chunk in self._aiter_stream():
+            yield chunk
+
+    async def _aiter_stream(self):
         stream = self._stream
         assert isinstance(stream, _AsyncStreamBody), "stream mode is not enabled."
-
         while True:
             try:
                 chunk = await stream.read()
