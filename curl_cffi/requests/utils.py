@@ -348,6 +348,12 @@ def set_perk_options(curl: Curl, perk: str):
     curl.setopt(CurlOpt.QUIC_TRANSPORT_PARAMETERS, quic_transport_parameters)
 
 
+def _set_http3_tls_signature_hashes(curl: Curl, hashes: list[str]) -> None:
+    if not isinstance(hashes, list):
+        raise TypeError("http3_tls_signature_hashes must be a list of algorithm names")
+    curl.setopt(CurlOpt.HTTP3_SIG_HASH_ALGS, ":".join(hashes))
+
+
 def set_extra_fp(curl: Curl, fp: ExtraFingerprints):
     if fp.tls_signature_algorithms:
         curl.setopt(CurlOpt.SSL_SIG_HASH_ALGS, ",".join(fp.tls_signature_algorithms))
@@ -374,12 +380,26 @@ def set_extra_fp(curl: Curl, fp: ExtraFingerprints):
         curl.setopt(CurlOpt.HTTP2_NO_PRIORITY, fp.http2_no_priority)
     if fp.header_order:
         curl.setopt(CurlOpt.HTTPHEADER_ORDER, fp.header_order)
+    if fp.redirect_header_order:
+        curl.setopt(CurlOpt.HTTPHEADER_ORDER_REDIRECTED, fp.redirect_header_order)
     if fp.form_boundary is not None:
         curl.setopt(CurlOpt.FORM_BOUNDARY, fp.form_boundary)
     if fp.split_cookies is not None:
         curl.setopt(CurlOpt.SPLIT_COOKIES, fp.split_cookies)
     if fp.http3_sig_hash_algs is not None:
+        if fp.http3_tls_signature_hashes is not None:
+            raise TypeError(
+                "Cannot specify both http3_tls_signature_hashes and http3_sig_hash_algs"
+            )
+        warnings.warn(
+            "http3_sig_hash_algs is deprecated. Use http3_tls_signature_hashes "
+            "with a list of algorithm names instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         curl.setopt(CurlOpt.HTTP3_SIG_HASH_ALGS, fp.http3_sig_hash_algs)
+    elif fp.http3_tls_signature_hashes:
+        _set_http3_tls_signature_hashes(curl, fp.http3_tls_signature_hashes)
     if fp.http3_tls_extension_order is not None:
         curl.setopt(CurlOpt.HTTP3_TLS_EXTENSION_ORDER, fp.http3_tls_extension_order)
     if fp.quic_initial_packet_number is not None:
@@ -531,6 +551,10 @@ def _apply_fingerprint(
 
     if fingerprint.header_order:
         curl.setopt(CurlOpt.HTTPHEADER_ORDER, fingerprint.header_order)
+    if fingerprint.redirect_header_order:
+        curl.setopt(
+            CurlOpt.HTTPHEADER_ORDER_REDIRECTED, fingerprint.redirect_header_order
+        )
     curl.setopt(CurlOpt.SPLIT_COOKIES, int(fingerprint.split_cookies))
     if fingerprint.form_boundary:
         curl.setopt(CurlOpt.FORM_BOUNDARY, fingerprint.form_boundary)
@@ -543,6 +567,8 @@ def _apply_fingerprint(
             CurlOpt.HTTP3_PSEUDO_HEADERS_ORDER,
             fingerprint.http3_pseudo_headers_order.replace(",", ""),
         )
+    if fingerprint.http3_tls_signature_hashes:
+        _set_http3_tls_signature_hashes(curl, fingerprint.http3_tls_signature_hashes)
     if fingerprint.http3_tls_extension_order:
         curl.setopt(
             CurlOpt.HTTP3_TLS_EXTENSION_ORDER, fingerprint.http3_tls_extension_order
@@ -926,6 +952,14 @@ def set_curl_options(
             c.setopt(CurlOpt.PROXY, "")
         c.setopt(CurlOpt.NOPROXY, "")
 
+    # The handle's default CA may come from the environment. Keep a custom
+    # handle CA, and use the fallback independently for each TLS connection.
+    fallback_ca = None
+    if not trust_env:
+        fallback_ca = c._cacert
+        if fallback_ca == DEFAULT_CACERT:
+            fallback_ca = DEFAULT_CACERT_NO_ENV
+
     # verify
     base_verify, verify = verify_list
     disable_verify = verify is False or not base_verify and verify is None
@@ -941,6 +975,8 @@ def set_curl_options(
     # cert for the session
     elif verify in (None, True) and isinstance(base_verify, str):
         c.setopt(CurlOpt.CAINFO, base_verify)
+    elif not disable_verify and fallback_ca is not None:
+        c.setopt(CurlOpt.CAINFO, fallback_ca)
 
     # proxy verify, kept separate from the destination trust above: a CA that is
     # trusted to authenticate the proxy must not be able to authenticate the
@@ -953,12 +989,8 @@ def set_curl_options(
         c.setopt(CurlOpt.PROXY_CAINFO, proxy_verify)
     elif proxy_verify in (None, True) and isinstance(base_proxy_verify, str):
         c.setopt(CurlOpt.PROXY_CAINFO, base_proxy_verify)
-
-    # default cert of the curl handle may be read from environment variables,
-    # cert passed to the handle explicitly is kept
-    elif not trust_env and not disable_verify and c._cacert == DEFAULT_CACERT:  # type: ignore
-        c.setopt(CurlOpt.CAINFO, DEFAULT_CACERT_NO_ENV)
-        c.setopt(CurlOpt.PROXY_CAINFO, DEFAULT_CACERT_NO_ENV)
+    elif fallback_ca is not None:
+        c.setopt(CurlOpt.PROXY_CAINFO, fallback_ca)
 
     # referer
     if referer:

@@ -170,6 +170,7 @@ def test_apply_fingerprint_empty_host_uses_curl_generated_host():
             "Connection": "Keep-Alive",
         },
         header_order="User-Agent,Host,Connection",
+        redirect_header_order="Host,User-Agent,Connection",
     )
 
     _apply_fingerprint(
@@ -184,6 +185,10 @@ def test_apply_fingerprint_empty_host_uses_curl_generated_host():
         b"Connection: Keep-Alive",
     ]
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "User-Agent,Host,Connection"
+    assert (
+        curl.options[CurlOpt.HTTPHEADER_ORDER_REDIRECTED]
+        == "Host,User-Agent,Connection"
+    )
 
 
 def test_apply_fingerprint_sets_http3_and_websocket_options():
@@ -240,8 +245,15 @@ def test_apply_fingerprint_can_disable_websocket_cert_compression():
 
 def test_set_extra_fp_sets_header_order():
     curl = FakeCurl()
-    extra_fp = ExtraFingerprints(header_order="User-Agent,Host,Connection")
+    extra_fp = ExtraFingerprints(
+        header_order="User-Agent,Host,Connection",
+        redirect_header_order="Host,User-Agent,Connection",
+    )
 
     set_extra_fp(curl, extra_fp)
 
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "User-Agent,Host,Connection"
+    assert (
+        curl.options[CurlOpt.HTTPHEADER_ORDER_REDIRECTED]
+        == "Host,User-Agent,Connection"
+    )

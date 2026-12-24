@@ -362,6 +362,7 @@ class CurlOpt(IntEnum):
     TLS_TRUST_ANCHORS = 10000 + 1040
     QUIC_INITIAL_PACKET_NUMBER = 0 + 1041
     TLS_GREASE_SIGALGS = 0 + 1042
+    HTTPHEADER_ORDER_REDIRECTED = 10000 + 1043
 
     if locals().get("WRITEDATA"):
         FILE = locals().get("WRITEDATA")

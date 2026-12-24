@@ -110,8 +110,14 @@ For example, to customize regular HTTP header ordering:
 .. code-block:: python
 
    extra_fp = {
-       "header_order": "User-Agent,Host,Connection"
+       "header_order": "User-Agent,Host,Connection",
+       "redirect_header_order": "Host,User-Agent,Connection",
    }
+
+Both ``Fingerprint`` and ``extra_fp`` accept ``redirect_header_order``. This order
+applies on followed redirects only when the outgoing request includes
+``Sec-Fetch-Mode: navigate``. Requests with a different or missing mode keep
+their usual header order.
 
 
 Using CURLOPTs
@@ -262,7 +268,20 @@ for example ``"1:65536;6:262144|m,a,s,p|3:1200;4:1048576;15:AUTO"``.
 
 Leaving ``quic_initial_packet_number`` unset or setting it to ``None`` preserves
 the impersonation profile's default. ``ExtraFingerprints`` and ``extra_fp`` also
-accept ``http3_sig_hash_algs`` and ``http3_tls_extension_order``.
+accept ``http3_tls_extension_order``.
+
+Use ``http3_tls_signature_hashes`` on ``Fingerprint``, ``ExtraFingerprints``, or
+in an ``extra_fp`` dictionary to specify the signature algorithms advertised
+over QUIC, in order. This leaves the TLS signature algorithms for TCP unchanged.
+
+.. code-block:: python
+
+   extra_fp = {
+       "http3_tls_signature_hashes": ["ecdsa_secp256r1_sha256", "rsa_pss_rsae_sha256"],
+   }
+
+The older ``http3_sig_hash_algs`` string option in ``extra_fp`` is deprecated.
+Passing both names raises ``TypeError``.
 
 
 How to toggle firefox-specific extensions?

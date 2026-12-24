@@ -510,6 +510,8 @@ class Fingerprint:
     ws_tls_cert_compression: list[str] | None = None
 
     header_lang: str = ""
+    redirect_header_order: str = ""
+    http3_tls_signature_hashes: list[str] = field(default_factory=list)
 
 
 # fmt: off
