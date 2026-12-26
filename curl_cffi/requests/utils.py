@@ -433,6 +433,8 @@ DEPRECATED_NATIVE_TARGET_ALIASES = {
     "safari17_2_ios",
     "safari18_0",
     "safari18_0_ios",
+    "safari18_4",
+    "safari18_4_ios",
 }
 # Keep accepting deprecated aliases
 NATIVE_TARGET_NAMES.update(DEPRECATED_NATIVE_TARGET_ALIASES)
