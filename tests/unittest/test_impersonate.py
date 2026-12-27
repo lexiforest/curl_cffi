@@ -1,7 +1,10 @@
+from typing import get_args
+
 import pytest
 
 from curl_cffi import requests
 from curl_cffi.const import CurlHttpVersion, CurlSslVersion
+from curl_cffi.requests.impersonate import BrowserTypeLiteral
 
 
 def _find_http2_frame(
@@ -53,6 +56,14 @@ def test_impersonate_non_exist(server):
         requests.get(str(server.url), impersonate="edge2131")
     with pytest.raises(requests.RequestsError, match="Impersonating"):
         requests.get(str(server.url), impersonate="chrome2952")
+
+
+@pytest.mark.parametrize("target", get_args(BrowserTypeLiteral))
+def test_impersonate_all_advertised_targets(server, target):
+    r = requests.get(
+        str(server.url), impersonate=target, http_version=CurlHttpVersion.V1_1
+    )
+    assert r.status_code == 200
 
 
 # TODO: implement local ja3/akamai verification server with th1.
