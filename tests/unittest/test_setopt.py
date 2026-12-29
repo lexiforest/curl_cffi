@@ -173,7 +173,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
         tls_grease=True,
         tls_grease_sigalgs=True,
         tls_permute_extensions=True,
-        tls_cert_compression="zlib",
+        tls_cert_compression="zstd",
         tls_delegated_credential="ecdsa_secp256r1_sha256",
         tls_record_size_limit=4001,
         http2_stream_weight=128,
@@ -181,7 +181,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
         http2_no_priority=True,
         header_order="user-agent,accept",
         split_cookies=True,
-        form_boundary=True,
+        form_boundary="webkit",
         http3_tls_signature_hashes=["ecdsa_secp256r1_sha256", "rsa_pss_rsae_sha256"],
         http3_tls_extension_order="0-10-13",
     )
@@ -197,7 +197,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
     assert curl.options[CurlOpt.TLS_GREASE] == 1
     assert curl.options[CurlOpt.TLS_GREASE_SIGALGS] == 1
     assert curl.options[CurlOpt.SSL_PERMUTE_EXTENSIONS] == 1
-    assert curl.options[CurlOpt.SSL_CERT_COMPRESSION] == "zlib"
+    assert curl.options[CurlOpt.SSL_CERT_COMPRESSION] == "zstd"
     assert curl.options[CurlOpt.TLS_DELEGATED_CREDENTIALS] == ("ecdsa_secp256r1_sha256")
     assert curl.options[CurlOpt.TLS_RECORD_SIZE_LIMIT] == 4001
     assert curl.options[CurlOpt.STREAM_WEIGHT] == 128
@@ -205,7 +205,7 @@ def test_set_extra_fp_sets_extra_fingerprint_options():
     assert curl.options[CurlOpt.HTTP2_NO_PRIORITY] is True
     assert curl.options[CurlOpt.HTTPHEADER_ORDER] == "user-agent,accept"
     assert curl.options[CurlOpt.SPLIT_COOKIES] is True
-    assert curl.options[CurlOpt.FORM_BOUNDARY] is True
+    assert curl.options[CurlOpt.FORM_BOUNDARY] == "webkit"
     assert curl.options[CurlOpt.HTTP3_SIG_HASH_ALGS] == (
         "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256"
     )

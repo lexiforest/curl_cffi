@@ -40,7 +40,8 @@ You can retrieve the JA3 and Akamai strings using tools like WireShark or from T
        # tls_min_version: int = CurlSslVersion.TLSv1_2
        # tls_grease: bool = False
        # tls_permute_extensions: bool = False
-       # tls_cert_compression: Literal["zlib", "brotli"] = "brotli"
+       # tls_cert_compression: Literal["zlib", "brotli", "zstd"] = "brotli"
+       # form_boundary: Literal["webkit", "firefox"] = "webkit"
        # tls_signature_algorithms: Optional[List[str]] = None
        # http2_stream_weight: int = 256
        # http2_stream_exclusive: int = 1
@@ -100,6 +101,12 @@ Putting it all together, an example fingerprint might look like:
     WINDOW_UPDATE = 12517377
     PRIORITY = 3:0:0:201
     Pseudo-Header Order = m,p,a,s 
+
+``Fingerprint.http2_streams`` passes any nonempty string, including ``"0"``,
+unchanged to ``CurlOpt.HTTP2_STREAMS``. The default empty string leaves it unset.
+curl-impersonate 2.5.0 accepts the option but does not apply it. On builds that
+support ``first_id:target_window``, ``"3:12582912"`` starts on stream 3 with
+a target receive window of 12 MiB, and ``"0"`` disables both overrides.
 
 Although JA3 and Akamai fingerprint string already captures many of the aspects of a Hello Packet, there are still some fields are not covered and can be used to detect you.
 This is when the ``extra_fp`` option comes in, each field of this dict is pretty easy to understand. You should first set the ja3 and akamai string, then check if you have the

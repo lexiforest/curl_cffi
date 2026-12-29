@@ -490,6 +490,7 @@ class Fingerprint:
     http2_settings: str = ""
     http2_window_update: int = 0
     http2_pseudo_headers_order: str = ""
+    http2_streams: str = ""
     http2_stream_weight: int | None = None
     http2_stream_exclusive: int | None = None
     http2_no_priority: bool = False
@@ -518,7 +519,7 @@ class Fingerprint:
 ClientLiteral = Literal[
     # browsers
     "chrome", "firefox", "edge", "brave", "opera", "operamini",
-    "qihoo", "qq", "quark", "safari", "samsung", "sogou", "sogou_ie", "tor"
+    "qihoo", "qq", "quark", "safari", "samsung", "sogou", "sogou_ie", "tor",
     # http client
     "volley", "okhttp", "webview",
     # app with general web view

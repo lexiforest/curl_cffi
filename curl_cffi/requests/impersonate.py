@@ -68,6 +68,7 @@ BrowserTypeLiteral = Literal[
     "safari_ios_beta",
     "chrome_android",
     "firefox",
+    "tor",
     # deprecated aliases
     "safari15_3",
     "safari15_5",
@@ -77,6 +78,9 @@ BrowserTypeLiteral = Literal[
     "safari18_0_ios",
     "safari18_4",
     "safari18_4_ios",
+    "safari26_0",
+    "safari26_0_1",
+    "safari26_0_ios",
     # Canonical names
     # "edge_99",
     # "edge_101",
@@ -194,6 +198,9 @@ class BrowserType(str, Enum):  # TODO: remove in version 1.x
     safari17_2_ios = "safari17_2_ios"
     safari18_0 = "safari18_0"
     safari18_0_ios = "safari18_0_ios"
+    safari26_0 = "safari26_0"
+    safari26_0_1 = "safari26_0_1"
+    safari26_0_ios = "safari26_0_ios"
 
 
 @dataclass
@@ -202,7 +209,7 @@ class ExtraFingerprints:
     tls_grease: Optional[bool] = None
     tls_grease_sigalgs: Optional[bool] = None
     tls_permute_extensions: Optional[bool] = None
-    tls_cert_compression: Optional[Literal["zlib", "brotli"]] = None
+    tls_cert_compression: Optional[Literal["zlib", "brotli", "zstd"]] = None
     tls_signature_algorithms: Optional[list[str]] = None
     tls_delegated_credential: str = ""
     tls_record_size_limit: int = 0
@@ -211,7 +218,7 @@ class ExtraFingerprints:
     http2_no_priority: bool = False
     header_order: Optional[str] = None
     split_cookies: Optional[bool] = None
-    form_boundary: Optional[bool] = None
+    form_boundary: Optional[Literal["webkit", "firefox"]] = None
     http3_sig_hash_algs: Optional[str] = None
     http3_tls_extension_order: Optional[str] = None
     quic_initial_packet_number: Optional[int] = None
@@ -224,7 +231,7 @@ class ExtraFpDict(TypedDict, total=False):
     tls_grease: Optional[bool]
     tls_grease_sigalgs: Optional[bool]
     tls_permute_extensions: Optional[bool]
-    tls_cert_compression: Optional[Literal["zlib", "brotli"]]
+    tls_cert_compression: Optional[Literal["zlib", "brotli", "zstd"]]
     tls_signature_algorithms: Optional[list[str]]
     tls_delegated_credential: str
     tls_record_size_limit: int
@@ -234,7 +241,7 @@ class ExtraFpDict(TypedDict, total=False):
     header_order: Optional[str]
     redirect_header_order: Optional[str]
     split_cookies: Optional[bool]
-    form_boundary: Optional[bool]
+    form_boundary: Optional[Literal["webkit", "firefox"]]
     http3_sig_hash_algs: Optional[str]
     http3_tls_signature_hashes: Optional[list[str]]
     http3_tls_extension_order: Optional[str]

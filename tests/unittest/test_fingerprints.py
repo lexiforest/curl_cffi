@@ -1,10 +1,12 @@
 import json
 import os
+from typing import get_args
 
 import pytest
 
 import curl_cffi
 from curl_cffi.fingerprints import (
+    ClientLiteral,
     Fingerprint,
     FingerprintManager,
     _get_default_config_dir,
@@ -16,6 +18,12 @@ def clear_fingerprint_cache():
     FingerprintManager.load_fingerprints.cache_clear()
     yield
     FingerprintManager.load_fingerprints.cache_clear()
+
+
+def test_client_literal_includes_tor_and_volley():
+    clients = get_args(ClientLiteral)
+    assert "tor" in clients
+    assert "volley" in clients
 
 
 def test_get_default_config_dir_linux_xdg(monkeypatch):

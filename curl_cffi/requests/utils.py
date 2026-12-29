@@ -435,6 +435,9 @@ DEPRECATED_NATIVE_TARGET_ALIASES = {
     "safari18_0_ios",
     "safari18_4",
     "safari18_4_ios",
+    "safari26_0",
+    "safari26_0_1",
+    "safari26_0_ios",
 }
 # Keep accepting deprecated aliases
 NATIVE_TARGET_NAMES.update(DEPRECATED_NATIVE_TARGET_ALIASES)
@@ -539,6 +542,8 @@ def _apply_fingerprint(
         curl.setopt(CurlOpt.HTTP2_SETTINGS, fingerprint.http2_settings)
     if fingerprint.http2_window_update:
         curl.setopt(CurlOpt.HTTP2_WINDOW_UPDATE, int(fingerprint.http2_window_update))
+    if fingerprint.http2_streams:
+        curl.setopt(CurlOpt.HTTP2_STREAMS, fingerprint.http2_streams)
     if fingerprint.http2_pseudo_headers_order:
         curl.setopt(
             CurlOpt.HTTP2_PSEUDO_HEADERS_ORDER,

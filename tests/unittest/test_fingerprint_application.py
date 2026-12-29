@@ -32,6 +32,22 @@ def test_apply_fingerprint_quic_initial_packet_number(packet_number):
         assert curl.options[CurlOpt.QUIC_INITIAL_PACKET_NUMBER] == packet_number
 
 
+@pytest.mark.parametrize("streams", ["", "0", "3:12582912", "15:0"])
+def test_apply_fingerprint_http2_streams(streams):
+    curl = FakeCurl()
+    _apply_fingerprint(
+        curl,
+        Fingerprint(http2_streams=streams),
+        existing_header_names=set(),
+        default_headers=False,
+    )
+
+    if streams:
+        assert curl.options[CurlOpt.HTTP2_STREAMS] == streams
+    else:
+        assert CurlOpt.HTTP2_STREAMS not in curl.options
+
+
 def test_apply_fingerprint_does_not_select_http_version():
     curl = FakeCurl()
     fingerprint = Fingerprint(http_version="v2")
