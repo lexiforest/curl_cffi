@@ -1193,6 +1193,33 @@ def test_trust_env_false_keeps_verify_cacert(env_cacert, https_localhost_url):
     assert r.status_code == 200
 
 
+@pytest.mark.filterwarnings("error::curl_cffi.utils.CurlCffiWarning")
+def test_custom_curl_does_not_warn_in_its_thread(server):
+    with requests.Session(curl=Curl()) as s:
+        s.get(str(server.url))
+        r = s.get(str(server.url))
+    assert r.status_code == 200
+
+
+def test_custom_curl_warns_once_for_another_thread(server):
+    handles = []
+
+    def use_session():
+        handles.append(s.curl)
+        handles.append(s.curl)
+
+    with (
+        requests.Session(curl=Curl()) as s,
+        pytest.warns(CurlCffiWarning, match="different thread") as record,
+    ):
+        thread = Thread(target=use_session)
+        thread.start()
+        thread.join()
+    handles[0].close()
+    assert handles[0] is handles[1]
+    assert len([w for w in record if w.category is CurlCffiWarning]) == 1
+
+
 def test_trust_env_false_keeps_curl_cacert(ca_cert_pem_file, https_localhost_url):
     curl = Curl(cacert=ca_cert_pem_file)
     with requests.Session(curl=curl, trust_env=False) as s:

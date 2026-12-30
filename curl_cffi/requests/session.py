@@ -601,13 +601,13 @@ class Session(BaseSession[R]):
     @property
     def curl(self):
         if self._use_thread_local_curl:
-            if self._is_customized_curl:
-                warnings.warn(
-                    "Creating fresh curl handle in different thread.",
-                    CurlCffiWarning,
-                    stacklevel=2,
-                )
             if not getattr(self._local, "curl", None):
+                if self._is_customized_curl:
+                    warnings.warn(
+                        "Creating fresh curl handle in different thread.",
+                        CurlCffiWarning,
+                        stacklevel=2,
+                    )
                 self._local.curl = Curl(debug=self.debug)
                 self._attach_share(self._local.curl)
             return self._local.curl
