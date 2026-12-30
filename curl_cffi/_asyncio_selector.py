@@ -149,7 +149,11 @@ class SelectorThread:
     def _wake_selector(self) -> None:
         if self._closed:
             return
-        with suppress(BlockingIOError):
+        # On Windows the waker is a loopback socketpair, which can be
+        # reset (e.g. ConnectionResetError) while the selector is still
+        # open. BlockingIOError is a subclass of OSError, so this
+        # covers both the blocking and the reset cases.
+        with suppress(OSError):
             self._waker_w.send(b"a")
 
     def _consume_waker(self) -> None:
