@@ -103,6 +103,7 @@ if TYPE_CHECKING:
         proxy_verify: Optional[Union[bool, str]]
         timeout: Union[float, tuple[float, float]]
         trust_env: bool
+        auto_decompress: bool
         allow_redirects: Union[bool, CurlFollow, str]
         max_redirects: int
         retry: Union[int, RetryStrategy]
@@ -145,6 +146,7 @@ if TYPE_CHECKING:
         proxy_verify: Optional[Union[bool, str]]
         referer: Optional[str]
         accept_encoding: Optional[str]
+        auto_decompress: Optional[bool]
         content_callback: Optional[Callable]
         impersonate: Optional[Union[BrowserTypeLiteral, str, Fingerprint]]
         ja3: Optional[str]
@@ -241,6 +243,7 @@ class BaseSession(Generic[R]):
         proxy_verify: Optional[Union[bool, str]] = None,
         timeout: Union[float, tuple[float, float]] = 30,
         trust_env: bool = True,
+        auto_decompress: bool = True,
         allow_redirects: Union[bool, CurlFollow, str] = True,
         max_redirects: int = 30,
         retry: Optional[Union[int, RetryStrategy]] = 0,
@@ -273,6 +276,7 @@ class BaseSession(Generic[R]):
         self.proxy_verify = proxy_verify
         self.timeout = timeout
         self.trust_env = trust_env
+        self.auto_decompress = auto_decompress
         self.allow_redirects = allow_redirects
         self.max_redirects = max_redirects
         self.retry = _normalize_retry(retry)
@@ -336,12 +340,17 @@ class BaseSession(Generic[R]):
         header_buffer: BytesIO,
         default_encoding: Union[str, Callable[[bytes], str]],
         discard_cookies: bool,
+        auto_decompress: bool,
     ) -> R:
         c = curl
         rsp = cast(R, self.response_class(c))
         rsp.url = cast(bytes, c.getinfo(CurlInfo.EFFECTIVE_URL)).decode()
+        rsp.auto_decompress = auto_decompress
         if buffer:
-            rsp.content = buffer.getvalue()
+            if auto_decompress:
+                rsp.content = buffer.getvalue()
+            else:
+                rsp._raw_body = buffer.getvalue()
         rsp.http_version = cast(int, c.getinfo(CurlInfo.HTTP_VERSION))
         rsp.status_code = cast(int, c.getinfo(CurlInfo.RESPONSE_CODE))
         rsp.ok = 200 <= rsp.status_code < 400
@@ -401,6 +410,7 @@ class BaseSession(Generic[R]):
                     break
 
             history_response = cast(R, self.response_class(None))
+            history_response.auto_decompress = auto_decompress
             history_response.url = history_url
             history_response.status_code = history_status
             history_response.reason = history_reason
@@ -546,6 +556,7 @@ class Session(BaseSession[R]):
                 so a private CA for the proxy cannot authenticate the
                 destination.
             timeout: how many seconds to wait before giving up.
+            auto_decompress: let libcurl decode responses. Set False for raw access.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
                 ``CurlFollow`` value, or the string ``"safe"``. Use
@@ -922,6 +933,7 @@ class Session(BaseSession[R]):
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
         stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
+        auto_decompress: bool = True,
     ) -> R:
         # clone a new curl instance for streaming response
         body: Optional[_StreamBody] = None
@@ -960,6 +972,7 @@ class Session(BaseSession[R]):
             proxy_verify_list=[self.proxy_verify, proxy_verify],
             referer=referer,
             accept_encoding=accept_encoding,
+            auto_decompress=auto_decompress,
             content_callback=content_callback,
             impersonate=impersonate or self.impersonate,
             ja3=ja3 or self.ja3,
@@ -982,7 +995,9 @@ class Session(BaseSession[R]):
             stream_writer=body.write if body is not None else None,
         )
 
-        if self._cache_enabled(req, stream=stream, content_callback=content_callback):
+        if auto_decompress and self._cache_enabled(
+            req, stream=stream, content_callback=content_callback
+        ):
             cached_response = self._cache.get(
                 req,
                 response_class=self.response_class,
@@ -1001,7 +1016,12 @@ class Session(BaseSession[R]):
 
             def to_error(e: CurlError) -> RequestException:
                 rsp = self._parse_response(
-                    c, buffer, header_buffer, default_encoding, discard_cookies
+                    c,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
                 error = code2error(e.code, str(e))
@@ -1013,7 +1033,12 @@ class Session(BaseSession[R]):
                 body.close()
                 raise
             rsp = self._parse_response(
-                c, buffer, header_buffer, default_encoding, discard_cookies
+                c,
+                buffer,
+                header_buffer,
+                default_encoding,
+                discard_cookies,
+                auto_decompress,
             )
             rsp.request = req
             rsp._set_stream(body)
@@ -1029,17 +1054,27 @@ class Session(BaseSession[R]):
                 self._run_blocking(c.perform)
             except CurlError as e:
                 rsp = self._parse_response(
-                    c, buffer, header_buffer, default_encoding, discard_cookies
+                    c,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
                 error = code2error(e.code, str(e))
                 raise error(str(e), e.code, rsp) from e
             else:
                 rsp = self._parse_response(
-                    c, buffer, header_buffer, default_encoding, discard_cookies
+                    c,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
-                if self._cache_enabled(
+                if auto_decompress and self._cache_enabled(
                     req, stream=stream, content_callback=content_callback
                 ):
                     self._cache.set(req, rsp)  # type: ignore[union-attr]
@@ -1090,10 +1125,13 @@ class Session(BaseSession[R]):
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
         stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
+        auto_decompress: Optional[bool] = None,
     ) -> R:
         """Send the request, see ``requests.request`` for details on parameters."""
 
         self._check_session_closed()
+        if auto_decompress is None:
+            auto_decompress = self.auto_decompress
         if stream and (
             isinstance(stream_buffer_chunks, bool)
             or not isinstance(stream_buffer_chunks, int)
@@ -1149,6 +1187,7 @@ class Session(BaseSession[R]):
                     stream=stream,
                     max_recv_speed=max_recv_speed,
                     stream_buffer_chunks=stream_buffer_chunks,
+                    auto_decompress=auto_decompress,
                     multipart=multipart,
                     discard_cookies=discard_cookies,
                 )
@@ -1235,6 +1274,7 @@ class AsyncSession(BaseSession[R]):
                 CA bundle used to verify the proxy. Kept separate from
                 ``verify``.
             timeout: how many seconds to wait before giving up.
+            auto_decompress: let libcurl decode responses. Set False for raw access.
             trust_env: use http_proxy/https_proxy and other environments, default True.
             allow_redirects: whether to allow redirection. Can be a bool, a
                 ``CurlFollow`` value, or the string ``"safe"``. Use
@@ -1737,6 +1777,7 @@ class AsyncSession(BaseSession[R]):
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
         stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
+        auto_decompress: bool = True,
     ) -> R:
         curl = await self.pop_curl()
         async_reader: _AsyncIterableReader | None = None
@@ -1776,6 +1817,7 @@ class AsyncSession(BaseSession[R]):
                 proxy_verify_list=[self.proxy_verify, proxy_verify],
                 referer=referer,
                 accept_encoding=accept_encoding,
+                auto_decompress=auto_decompress,
                 content_callback=content_callback,
                 impersonate=impersonate or self.impersonate,
                 ja3=ja3 or self.ja3,
@@ -1807,7 +1849,12 @@ class AsyncSession(BaseSession[R]):
 
             def to_error(e: CurlError) -> RequestException:
                 rsp = self._parse_response(
-                    curl, buffer, header_buffer, default_encoding, discard_cookies
+                    curl,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
                 error = code2error(e.code, str(e))
@@ -1826,7 +1873,12 @@ class AsyncSession(BaseSession[R]):
                 await body.aclose()
                 raise
             rsp = self._parse_response(
-                curl, buffer, header_buffer, default_encoding, discard_cookies
+                curl,
+                buffer,
+                header_buffer,
+                default_encoding,
+                discard_cookies,
+                auto_decompress,
             )
             rsp.request = req
             rsp._set_stream(body)
@@ -1843,14 +1895,24 @@ class AsyncSession(BaseSession[R]):
                 await task
             except CurlError as e:
                 rsp = self._parse_response(
-                    curl, buffer, header_buffer, default_encoding, discard_cookies
+                    curl,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
                 error = code2error(e.code, str(e))
                 raise error(str(e), e.code, rsp) from e
             else:
                 rsp = self._parse_response(
-                    curl, buffer, header_buffer, default_encoding, discard_cookies
+                    curl,
+                    buffer,
+                    header_buffer,
+                    default_encoding,
+                    discard_cookies,
+                    auto_decompress,
                 )
                 rsp.request = req
                 if self.raise_for_status:
@@ -1906,10 +1968,13 @@ class AsyncSession(BaseSession[R]):
         multipart: Optional[CurlMime] = None,
         discard_cookies: bool = False,
         stream_buffer_chunks: int = DEFAULT_STREAM_BUFFER_CHUNKS,
+        auto_decompress: Optional[bool] = None,
     ) -> R:
         """Send the request, see ``curl_cffi.requests.request`` for details on args."""
 
         self._check_session_closed()
+        if auto_decompress is None:
+            auto_decompress = self.auto_decompress
         if stream and (
             isinstance(stream_buffer_chunks, bool)
             or not isinstance(stream_buffer_chunks, int)
@@ -1965,6 +2030,7 @@ class AsyncSession(BaseSession[R]):
                     stream=stream,
                     max_recv_speed=max_recv_speed,
                     stream_buffer_chunks=stream_buffer_chunks,
+                    auto_decompress=auto_decompress,
                     multipart=multipart,
                     discard_cookies=discard_cookies,
                 )

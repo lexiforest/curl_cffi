@@ -62,6 +62,17 @@ CurlShare
    .. automethod:: unshare
    .. automethod:: close
 
+Content decoding
+~~~~~~~~~~~~~~~~
+
+.. autofunction:: curl_cffi.decompress
+
+.. autoclass:: curl_cffi.Decompressor
+
+   .. automethod:: decompress
+   .. automethod:: finish
+   .. automethod:: close
+
 Constants
 ~~~~~~~~~
 
@@ -164,11 +175,14 @@ Request, Response
 
 .. autoclass:: curl_cffi.requests.Response
 
+   .. autoattribute:: raw
    .. automethod:: raise_for_status
+   .. automethod:: iter_raw
    .. automethod:: iter_lines
    .. automethod:: iter_content
    .. automethod:: json
    .. automethod:: close
+   .. automethod:: aiter_raw
    .. automethod:: aiter_lines
    .. automethod:: aiter_content
    .. automethod:: atext

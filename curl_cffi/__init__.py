@@ -4,6 +4,8 @@ __all__ = [
     "CurlMime",
     "CurlShare",
     "CurlError",
+    "Decompressor",
+    "decompress",
     "CurlInfo",
     "CurlOpt",
     "CurlMOpt",
@@ -114,6 +116,7 @@ from .requests import (
     request,
 )
 
+from .requests.decoders import Decompressor, decompress
 from .utils import config_warnings
 from .fingerprints import Fingerprint, FingerprintManager, get_fingerprint
 

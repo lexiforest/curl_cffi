@@ -57,6 +57,8 @@ keep public API names consistent with the existing `requests`-style surface.
 
 Do not use `import xxx as xxx` style, alway prefer `from xxx import xxx`
 
+Do not fix existing issues if it's unrelated to the current task or feature.
+
 ## Testing Guidelines
 
 Pytest is the test runner; Add or update tests with every behavior change. Name files

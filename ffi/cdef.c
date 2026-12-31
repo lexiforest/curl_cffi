@@ -19,6 +19,38 @@ const char *curl_easy_strerror(int code);
 
 char *curl_version();
 
+// Streaming content decoders
+typedef struct curl_decompress CURL_DECOMPRESS;
+enum {
+    CURL_DECOMPRESS_GZIP = ...,
+    CURL_DECOMPRESS_DEFLATE = ...,
+    CURL_DECOMPRESS_RAW_DEFLATE = ...,
+    CURL_DECOMPRESS_BROTLI = ...,
+    CURL_DECOMPRESS_ZSTD = ...
+};
+enum {
+    CURL_DECOMPRESS_ERROR = ...,
+    CURL_DECOMPRESS_DONE = ...,
+    CURL_DECOMPRESS_NEEDS_MORE_INPUT = ...,
+    CURL_DECOMPRESS_NEEDS_MORE_OUTPUT = ...
+};
+typedef struct {
+    const void *src;
+    size_t size;
+    size_t pos;
+} CURL_DECOMPRESS_IN_BUFFER;
+typedef struct {
+    void *dst;
+    size_t size;
+    size_t pos;
+} CURL_DECOMPRESS_OUT_BUFFER;
+CURL_DECOMPRESS *curl_decompress_create(int encoding);
+void curl_decompress_free(CURL_DECOMPRESS *decoder);
+int curl_decompress_stream(CURL_DECOMPRESS *decoder,
+                           CURL_DECOMPRESS_OUT_BUFFER *output,
+                           CURL_DECOMPRESS_IN_BUFFER *input);
+const char *curl_decompress_error(const CURL_DECOMPRESS *decoder);
+
 // slist interfaces
 struct curl_slist {
    char *data;

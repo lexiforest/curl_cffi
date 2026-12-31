@@ -254,6 +254,7 @@ ffibuilder.set_source(
         [str(libdir)] if is_dynamic and arch["system"] != "Windows" else []
     ),
     libraries=get_curl_libraries(),
+    define_macros=[("CURL_DECOMPRESS_STATIC", "1")] if is_static else [],
     extra_objects=[],  # linked via extra_link_args
     source_extension=".c",
     include_dirs=[

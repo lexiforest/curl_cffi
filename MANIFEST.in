@@ -2,6 +2,7 @@ recursive-include tests *
 
 include ffi/*
 include include/curl/*
+include include/curl-impersonate/decompress.h
 include scripts/build.py
 include Makefile
 include libs.json
